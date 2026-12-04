@@ -601,6 +601,8 @@ details summary{cursor:pointer;list-style:revert}
       <div class="grid2"><label class="f"><span data-notch>Rear notch width mm</span><span data-dio>Aperture mm</span><input type="text" inputmode="decimal" id="fIrRear" placeholder="e.g. 2.5"></label>
         <label class="f">Eye to rear sight mm<input type="text" inputmode="decimal" id="fIrEye" placeholder="cheek on the stock"></label></div>
       <div class="grid2"><label class="f">Front sight ears, gap mm<input type="text" inputmode="decimal" id="fIrEars" placeholder="inside faces"></label>
+        <label class="f">Ears above the post's tip mm<input type="text" inputmode="decimal" id="fIrEarsH" placeholder="e.g. 3.5 (− lower)"></label></div>
+      <div>
         <p class="hint" style="margin:0;align-self:end" data-dio>The aperture's ring is drawn aperture ÷ eye distance wide: if the ears sit at a different place in the ring than through your sight, change Eye to rear sight.</p></div>
       <div class="calrow"><button class="ghost" type="button" id="fIrCal">Calibrate</button><span class="hint" id="fIrCalS"></span></div>
       <label class="check" id="fIrKeepL"><input type="checkbox" id="fIrKeep">Save this sight for other profiles</label>
@@ -2030,7 +2032,7 @@ function fillIron(g){
   setv("fIrName",g.name);$("fIrUnit").value=g.unit||"MOA";setv("fIrE",g.elev_click);setv("fIrW",g.wind_click);
   const nb=numberSlots(g.marks);REMAP=Object.assign({},nb.map);
   setv("fIrMarks",nb.marks.length?marksText(nb.marks):"");setv("fIrRad",g.radius_mm);setv("fIrPost",g.post_mm);
-  setv("fIrRear",(g.type||$("fSightType").value)==="diopter"?g.aperture_mm:g.notch_mm);setv("fIrEye",g.eye_mm);setv("fIrEars",g.ears_mm);
+  setv("fIrRear",(g.type||$("fSightType").value)==="diopter"?g.aperture_mm:g.notch_mm);setv("fIrEye",g.eye_mm);setv("fIrEars",g.ears_mm);setv("fIrEarsH",g.ears_h_mm);
   // groups entered on the sight by the first calibration version become this profile's groups
   const cks=(g.checks||(g.check?[g.check]:[])).map(c=>Object.assign({},c,{setting:nb.map[c.setting]??c.setting})),d0=g.cal_dist_m||100;
   nb.marks.forEach(m=>{if(m.poi_cm!=null&&!cks.some(c=>c.setting===m.label&&+c.range_m===+d0))cks.push({range_m:d0,setting:m.label,cm:m.poi_cm})});
@@ -2299,7 +2301,7 @@ $("fIrPre").addEventListener("click",e=>{
 });
 function readIron(){
   const t=$("fSightType").value;if(!t)return null;
-  const g={type:t,name:$("fIrName").value.trim()||null,radius_mm:num($("fIrRad").value),post_mm:num($("fIrPost").value),eye_mm:num($("fIrEye").value),ears_mm:num($("fIrEars").value)};
+  const g={type:t,name:$("fIrName").value.trim()||null,radius_mm:num($("fIrRad").value),post_mm:num($("fIrPost").value),eye_mm:num($("fIrEye").value),ears_mm:num($("fIrEars").value),ears_h_mm:num($("fIrEarsH").value)};
   g[t==="diopter"?"aperture_mm":"notch_mm"]=num($("fIrRear").value);
   if(t==="diopter")Object.assign(g,{unit:$("fIrUnit").value,elev_click:num($("fIrE").value),wind_click:num($("fIrW").value)});
   else{
@@ -2467,7 +2469,8 @@ const retOf=p=>ironOf(p)?ironRet(p):p&&p.inputs&&p.inputs.reticleId?(D.reticles|
     with its U notch level with the post's tip, the post in it. */
 function ironRet(p){
   const g=ironOf(p),Dm=radMm(g)+(g.eye_mm||EYE_DEF[g.type]),P=postMm(g)/Dm*1000,rear=rearMil(g),els=[],rect=(x,y,w,h)=>els.push({t:"rect",x,y,width:w,height:h}),
-    EA=g.ears_mm?g.ears_mm/2/Dm*1000:null,ET=Math.max(0.6*P,2/Dm*1000),   // the ears' inside faces (measured gap) and thickness (~2 mm)
+    EA=g.ears_mm?g.ears_mm/2/Dm*1000:null,ET=Math.max(0.6*P,2/Dm*1000),
+    EH=g.ears_h_mm!=null?-g.ears_h_mm/Dm*1000:null,     // the ears' tops (y grows down: − is above the post's tip)   // the ears' inside faces (measured gap) and thickness (~2 mm)
     poly=pts=>els.push({t:"poly",closed:true,points:pts});
   let field;
   if(g.type==="diopter"){
@@ -2475,7 +2478,7 @@ function ironRet(p){
     rect(-P/2,0,P,field*2);                     // the post
     const E=EA||Math.max(2.6*P,field*0.45),T=EA?ET:0.8*P;
     for(const sg of[-1,1]){                     // the ears either side
-      poly([[sg*E,-0.4*P],[sg*(E+T),-0.4*P],[sg*(E+T*1.25),field*2],[sg*E,field*2]]);
+      const top=EH??-0.4*P;poly([[sg*E,top],[sg*(E+T),top],[sg*(E+T*1.25),field*2],[sg*E,field*2]]);
     }
     poly([[-E,Math.max(3.5*P,field*0.6)],[E,Math.max(3.5*P,field*0.6)],[E,field*2],[-E,field*2]]);   // the sight base between the ears
     els.push({t:"circle",x:0,y:0,r:field*0.985,w:field*0.06});               // the aperture's soft edge
@@ -2484,11 +2487,11 @@ function ironRet(p){
     field=Math.max(9*P,N*1.4);
     rect(-P/2,0,P,field*2);                     // the front post, tip level with the notch's shoulders
     const E=EA||2.8*P,T=EA?ET:0.6*P;
-    for(const sg of[-1,1])rect(sg>0?E:-E-T,-0.6*P,T,field*2);       // the front sight's ears
+    const top=EH??-0.6*P;for(const sg of[-1,1])rect(sg>0?E:-E-T,top,T,field*2-top);       // the front sight's ears
     const arc=[];for(let k=0;k<=12;k++){const a=Math.PI*k/12;arc.push([-N/2*Math.cos(a),D-N/2+N/2*Math.sin(a)])}
     poly([[-field*2,0],[-N/2,0],...arc.map(([x,y])=>[x,Math.max(0,y)]),[N/2,0],[field*2,0],[field*2,field*2],[-field*2,field*2]]);
   }
-  return{id:"iron-"+p.id,rev:JSON.stringify(g).length+":"+P.toFixed(3)+":"+(g.eye_mm||"")+":"+(g.ears_mm||""),name:g.name||(g.type==="diopter"?"Diopter sight":"Notch sight"),maker:"",
+  return{id:"iron-"+p.id,rev:JSON.stringify(g).length+":"+P.toFixed(3)+":"+(g.eye_mm||"")+":"+(g.ears_mm||"")+":"+(g.ears_h_mm??""),name:g.name||(g.type==="diopter"?"Diopter sight":"Notch sight"),maker:"",
     unit:"MRAD",focal_plane:"FFP",spec:{field},elements:els,iron:g.type,post:P};
 }
 const toRet=(v,fromUnit,ret)=>RT.convert(v,fromUnit==="MOA"?"MOA":"MRAD",ret.unit);

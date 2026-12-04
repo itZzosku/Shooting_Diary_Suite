@@ -278,7 +278,8 @@ def _sight(v, name):
     radius_mm (sight radius) and post_mm (front post width) size the sight picture and the post-width holds;
     eye_mm (eye to the rear sight) with notch_mm / aperture_mm (rear notch width / aperture) size the rear sight as
     the eye sees it, and makes the post as seen from the eye (post ÷ (radius + eye)) the post-width hold;
-    ears_mm (gap between the front sight's protective ears, inside faces) places the ears in the picture.
+    ears_mm (gap between the front sight's protective ears, inside faces) places the ears in the picture, ears_h_mm
+    how far their tops stand above the post's tip (− below).
     Calibration (with the sight, not the load): a mark may carry "rise_mm" (rear notch height measured from a fixed
     point); "cal_fit": false keeps the caliper values unscaled when groups (the checks, with the load) are fitted.
     A check may carry "x_cm" (group right of the aim, − left): the setting's own sideways error. A diopter may carry "ladder": [{"clicks", "poi_cm"}] at
@@ -295,7 +296,8 @@ def _sight(v, name):
     num = lambda k, lo, hi, req=False: _num(lo, hi, req)(v.get(k), f"{name}_{k}")  # noqa: E731
     out = {"type": v["type"], "name": _text(60)(v.get("name"), f"{name}_name") or None,
            "radius_mm": num("radius_mm", 50, 1500), "post_mm": num("post_mm", 0.2, 8),
-           "eye_mm": num("eye_mm", 20, 900), "ears_mm": num("ears_mm", 2, 80)}
+           "eye_mm": num("eye_mm", 20, 900), "ears_mm": num("ears_mm", 2, 80),
+           "ears_h_mm": num("ears_h_mm", -20, 40)}
     if v["type"] == "diopter":
         out.update(unit=_choice(("MOA", "MRAD"), "MOA")(v.get("unit"), f"{name}_unit"),
                    elev_click=num("elev_click", 0.01, 10, True), wind_click=num("wind_click", 0.01, 10, True),
