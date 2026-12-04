@@ -321,6 +321,7 @@ header.top{padding-top:6px!important}
 .rv-bar button:disabled{opacity:.5}
 .rtool{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,9rem);gap:10px;align-items:end}
 .rtool #vMagL{grid-column:1/-1}
+.veyed{margin-top:10px}.veyed>summary{cursor:pointer;color:var(--muted);font-size:.9rem;padding:4px 0}
 .veye{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:end;margin-top:10px}.veye input[type=range]{width:100%;margin-top:8px}.veye-b{display:flex;gap:6px}
 .rtgt{display:grid;grid-template-columns:minmax(0,1fr) repeat(2,minmax(0,6.5rem));gap:10px;align-items:end;margin-top:10px}
 .rview{position:relative;width:100%;max-width:560px;margin:0 auto;aspect-ratio:1/1;background:#000;border-radius:var(--r);overflow:hidden}
@@ -488,11 +489,13 @@ details summary{cursor:pointer;list-style:revert}
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
       </button>
     </div>
-    <div class="veye" id="vEyeRow" hidden>
+    <details class="veyed" id="vEyeRow" hidden><summary>Eye to rear sight · <b id="vEyeS"></b></summary>
+    <div class="veye">
       <label class="f">Eye to rear sight <b id="vEyeV"></b><input type="range" id="vEye" step="1"></label>
       <span class="veye-b"><button class="primary" type="button" id="vEyeSave" hidden>Save</button><button class="ghost" type="button" id="vEyeUndo" hidden>Undo</button></span>
       <p class="hint" id="vEyeHint" style="margin:0;grid-column:1/-1">Slide until the picture looks like your sight with your cheek on the stock: farther makes the aperture ring smaller against the post and ears.</p>
     </div>
+    </details>
     <div class="ractions">
       <label class="check" id="vDialL"><input type="checkbox" id="vDial" checked>Elevation dialled</label>
       <button class="ghost" type="button" id="vLib">Reticles</button>
@@ -2651,6 +2654,7 @@ function fillEye(){
   $("vEye").min=lo;$("vEye").max=hi;if(document.activeElement!==$("vEye"))$("vEye").value=cur;
   const dirty=p.id in EYE_ORIG&&EYE_ORIG[p.id]!==(g.eye_mm??null);
   $("vEyeV").textContent=`${Math.round(cur)} mm${g.eye_mm?"":" (typical)"}`;
+  $("vEyeS").textContent=`${Math.round(cur)} mm${dirty?" – not saved":""}`;if(dirty)$("vEyeRow").open=true;
   $("vEyeSave").hidden=$("vEyeUndo").hidden=!dirty;
 }
 $("vEye").addEventListener("input",()=>{const p=prof(),g=ironOf(p);if(!g)return;
