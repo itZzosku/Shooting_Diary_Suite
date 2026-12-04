@@ -321,6 +321,7 @@ header.top{padding-top:6px!important}
 .rv-bar button:disabled{opacity:.5}
 .rtool{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,9rem);gap:10px;align-items:end}
 .rtool #vMagL{grid-column:1/-1}
+.veye{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:end;margin-top:10px}.veye input[type=range]{width:100%;margin-top:8px}.veye-b{display:flex;gap:6px}
 .rtgt{display:grid;grid-template-columns:minmax(0,1fr) repeat(2,minmax(0,6.5rem));gap:10px;align-items:end;margin-top:10px}
 .rview{position:relative;width:100%;max-width:560px;margin:0 auto;aspect-ratio:1/1;background:#000;border-radius:var(--r);overflow:hidden}
 .rview-box{position:absolute;inset:0;touch-action:none}
@@ -486,6 +487,11 @@ details summary{cursor:pointer;list-style:revert}
       <button type="button" class="rview-full" id="vFull" aria-label="Full-screen scope view" title="Full-screen scope view">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
       </button>
+    </div>
+    <div class="veye" id="vEyeRow" hidden>
+      <label class="f">Eye to rear sight <b id="vEyeV"></b><input type="range" id="vEye" step="1"></label>
+      <span class="veye-b"><button class="primary" type="button" id="vEyeSave" hidden>Save</button><button class="ghost" type="button" id="vEyeUndo" hidden>Undo</button></span>
+      <p class="hint" id="vEyeHint" style="margin:0;grid-column:1/-1">Slide until the picture looks like your sight with your cheek on the stock: farther makes the aperture ring smaller against the post and ears.</p>
     </div>
     <div class="ractions">
       <label class="check" id="vDialL"><input type="checkbox" id="vDial" checked>Elevation dialled</label>
@@ -2479,7 +2485,7 @@ function ironRet(p){
     const arc=[];for(let k=0;k<=12;k++){const a=Math.PI*k/12;arc.push([-N/2*Math.cos(a),D-N/2+N/2*Math.sin(a)])}
     poly([[-field*2,0],[-N/2,0],...arc.map(([x,y])=>[x,Math.max(0,y)]),[N/2,0],[field*2,0],[field*2,field*2],[-field*2,field*2]]);
   }
-  return{id:"iron-"+p.id,rev:JSON.stringify(g).length+":"+P.toFixed(3),name:g.name||(g.type==="diopter"?"Diopter sight":"Notch sight"),maker:"",
+  return{id:"iron-"+p.id,rev:JSON.stringify(g).length+":"+P.toFixed(3)+":"+(g.eye_mm||"")+":"+(g.ears_mm||""),name:g.name||(g.type==="diopter"?"Diopter sight":"Notch sight"),maker:"",
     unit:"MRAD",focal_plane:"FFP",spec:{field},elements:els,iron:g.type,post:P};
 }
 const toRet=(v,fromUnit,ret)=>RT.convert(v,fromUnit==="MOA"?"MOA":"MRAD",ret.unit);
@@ -2635,9 +2641,40 @@ function autoHalf(sc,ret){
   return Math.min(field,Math.max(ret.unit==="MOA"?6:2,ext*1.35));
 }
 
+/* Eye to rear sight, live (iron sights): the slider changes the picture at once; Save writes it to the profile
+   (and to the saved sight it uses), Undo puts the saved value back. */
+const EYE_ORIG={};             // profile id → the saved eye_mm, while the slider has changed it
+const EYE_RANGE={diopter:[20,300],notch:[150,900]};
+function fillEye(){
+  const p=prof(),g=ironOf(p);$("vEyeRow").hidden=!g;if(!g)return;
+  const [lo,hi]=EYE_RANGE[g.type],cur=g.eye_mm||EYE_DEF[g.type];
+  $("vEye").min=lo;$("vEye").max=hi;if(document.activeElement!==$("vEye"))$("vEye").value=cur;
+  const dirty=p.id in EYE_ORIG&&EYE_ORIG[p.id]!==(g.eye_mm??null);
+  $("vEyeV").textContent=`${Math.round(cur)} mm${g.eye_mm?"":" (typical)"}`;
+  $("vEyeSave").hidden=$("vEyeUndo").hidden=!dirty;
+}
+$("vEye").addEventListener("input",()=>{const p=prof(),g=ironOf(p);if(!g)return;
+  if(!(p.id in EYE_ORIG))EYE_ORIG[p.id]=g.eye_mm??null;
+  g.eye_mm=+$("vEye").value;renderReticle();if(!$("rv").hidden)renderRV()});
+$("vEyeUndo").addEventListener("click",()=>{const p=prof(),g=ironOf(p);if(!g||!(p.id in EYE_ORIG))return;
+  g.eye_mm=EYE_ORIG[p.id];if(g.eye_mm==null)delete g.eye_mm;delete EYE_ORIG[p.id];renderReticle();if(!$("rv").hidden)renderRV()});
+$("vEyeSave").addEventListener("click",async()=>{const p=prof(),g=ironOf(p);if(!g)return;
+  const eye=Math.round(g.eye_mm);$("vEyeSave").disabled=true;
+  try{
+    const sv=p.sight_id&&((D.pickers||{}).sights||[]).find(x=>x.id===p.sight_id);
+    if(sv){const e=await write("PUT","api/ballistics/sights/"+encodeURIComponent(sv.id),{name:sv.name,data:Object.assign({},sv.data,{eye_mm:eye})});
+      if(e){toast("Couldn't save the sight: "+(ERR[e]||e));return}}
+    const body=Object.assign({},p);delete body.inputs;
+    if(body.sight){const own=typeof body.sight==="string"?JSON.parse(body.sight):Object.assign({},body.sight);own.eye_mm=eye;body.sight=own}
+    const err=await write("PUT","api/ballistics/profiles/"+encodeURIComponent(p.id),body);
+    if(err){toast("Couldn't save the profile: "+(ERR[err]||err));return}
+    delete EYE_ORIG[p.id];render();toast(`Eye to rear sight ${eye} mm saved.`);
+  }finally{$("vEyeSave").disabled=false}
+});
 function renderReticle(){
   const p=prof(),ret=retOf(p),m=curMatch();
   fillAimOff();
+  fillEye();
   const sts=m?stagesOf(m.id):[];
   const keep=$("vMode").value;
   $("vMode").innerHTML=`<option value="shot">This shot</option>`+sts.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("");
