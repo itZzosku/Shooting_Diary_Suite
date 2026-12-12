@@ -92,7 +92,7 @@
   <section id="tLog" hidden style="display:flex;flex-direction:column;gap:14px">
     <div class="grid2">
       <label class="f"><span data-t="Month"></span><select id="lMonth"></select></label>
-      <label class="f"><span data-t="Show"></span><select id="lKind"><option value="" data-t="Everything"></option><option value="use" data-t="Shooters' entries"></option>
+      <label class="f"><span data-t="Show"></span><select id="lKind"><option value="" data-t="Everything"></option><option value="use" data-t="Shooters' entries"></option><option value="app" data-t="Shooters' entries – no paper log"></option><option value="paper" data-t="Paper log entries"></option>
         <option value="unpaid" data-t="Not paid"></option><option value="fees" data-t="Fees & merch"></option><option value="stock" data-t="Refills, moves, counts, hand-overs"></option></select></label>
     </div>
     <div class="sum" id="lSum"></div>
@@ -467,7 +467,8 @@ function renderLog(){
   $("lSum").innerHTML=`<div><b>${fmt(uses.reduce((a,g)=>a+g.rows.reduce((x,r)=>x-r.qty,0),0))}</b><small>${T("rounds shot")}</small></div>
     <div><b>${eur(paid)}</b><small>${T("paid (MobilePay)")}</small></div><div><b style="${unpaid?"color:var(--accent)":""}">${eur(unpaid)}</b><small>${T("not paid")}</small></div>`;
   const FEEK=["sale","prefill","pcount"];
-  const list=groups.filter(g=>!f||(f==="use"?g.kind==="use":f==="unpaid"?(g.kind==="use"||g.kind==="sale")&&!g.paid&&!g.voided_at
+  const isPaper=g=>g.note==="paper log";
+  const list=groups.filter(g=>!f||(f==="use"?g.kind==="use":f==="app"?g.kind==="use"&&!isPaper(g):f==="paper"?g.kind==="use"&&isPaper(g):f==="unpaid"?(g.kind==="use"||g.kind==="sale")&&!g.paid&&!g.voided_at
       :f==="fees"?FEEK.includes(g.kind):g.kind!=="use"&&!FEEK.includes(g.kind)))
     .filter(g=>!($("lHideVoid").checked&&g.voided_at))
     .filter(g=>!q||(g.name||"").toLowerCase().includes(q)||(!!g.ref&&q.split(/\s+/).includes(g.ref.toLowerCase())));   // "harrastemaksu a7k3" finds A7K3
