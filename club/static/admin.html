@@ -92,6 +92,9 @@
   <section id="tLog" hidden style="display:flex;flex-direction:column;gap:14px">
     <div class="grid2">
       <label class="f"><span data-t="Month"></span><select id="lMonth"></select></label>
+      <label class="f"><span data-t="Box"></span><select id="lBox"></select></label>
+    </div>
+    <div>
       <label class="f"><span data-t="Show"></span><select id="lKind"><option value="" data-t="Everything"></option><option value="use" data-t="Shooters' entries"></option><option value="app" data-t="Shooters' entries – no paper log"></option><option value="paper" data-t="Paper log entries"></option>
         <option value="unpaid" data-t="Not paid"></option><option value="fees" data-t="Fees & merch"></option><option value="stock" data-t="Refills, moves, counts, hand-overs"></option></select></label>
     </div>
@@ -454,6 +457,8 @@ async function loadLog(){
   const m=$("lMonth").value||today().slice(0,7);
   LOG=await api("GET",`c/${SLUG}/log?month=${m}`+(LOG_BOX?`&box=${LOG_BOX}`:""));
   const months=[...new Set([today().slice(0,7)].concat(LOG.months))].sort().reverse();
+  const bx=S.boxes.slice().sort((x,y)=>(x.archived-y.archived)||x.name.localeCompare(y.name));
+  $("lBox").innerHTML=`<option value="">${T("All boxes")}</option>`+bx.map(b=>`<option value="${b.id}"${b.id===LOG_BOX?" selected":""}>${esc(b.name)}${b.archived?" ("+T("archived")+")":""}</option>`).join("");
   $("lMonth").innerHTML=months.map(x=>`<option value="${x}" ${x===LOG.month?"selected":""}>${+x.slice(5)}/${x.slice(0,4)}</option>`).join("");
   renderLog();
 }
@@ -461,17 +466,18 @@ function renderLog(){
   const f=$("lKind").value,q=$("lFind").value.trim().toLowerCase();
   const groups=[];const by={};
   LOG.moves.forEach(r=>{if(!by[r.grp]){by[r.grp]={...r,rows:[]};groups.push(by[r.grp])}by[r.grp].rows.push(r)});
-  const uses=groups.filter(g=>g.kind==="use"&&!g.voided_at),pays=groups.filter(g=>(g.kind==="use"||g.kind==="sale")&&!g.voided_at);
   const amt=g=>g.rows.reduce((a,r)=>a+(g.kind==="sale"?(r.amount!=null?r.amount:r.qty*(r.price||0)):-r.qty*(r.price||0)),0);
-  const paid=pays.filter(g=>g.paid).reduce((a,g)=>a+amt(g),0),unpaid=pays.filter(g=>!g.paid).reduce((a,g)=>a+amt(g),0);
-  $("lSum").innerHTML=`<div><b>${fmt(uses.reduce((a,g)=>a+g.rows.reduce((x,r)=>x-r.qty,0),0))}</b><small>${T("rounds shot")}</small></div>
-    <div><b>${eur(paid)}</b><small>${T("paid (MobilePay)")}</small></div><div><b style="${unpaid?"color:var(--accent)":""}">${eur(unpaid)}</b><small>${T("not paid")}</small></div>`;
   const FEEK=["sale","prefill","pcount"];
   const isPaper=g=>g.note==="paper log";
   const list=groups.filter(g=>!f||(f==="use"?g.kind==="use":f==="app"?g.kind==="use"&&!isPaper(g):f==="paper"?g.kind==="use"&&isPaper(g):f==="unpaid"?(g.kind==="use"||g.kind==="sale")&&!g.paid&&!g.voided_at
       :f==="fees"?FEEK.includes(g.kind):g.kind!=="use"&&!FEEK.includes(g.kind)))
     .filter(g=>!($("lHideVoid").checked&&g.voided_at))
     .filter(g=>!q||(g.name||"").toLowerCase().includes(q)||(!!g.ref&&q.split(/\s+/).includes(g.ref.toLowerCase())));   // "harrastemaksu a7k3" finds A7K3
+  // the totals follow the filters: what is listed (voided entries never count)
+  const uses=list.filter(g=>g.kind==="use"&&!g.voided_at),pays=list.filter(g=>(g.kind==="use"||g.kind==="sale")&&!g.voided_at);
+  const paid=pays.filter(g=>g.paid).reduce((a,g)=>a+amt(g),0),unpaid=pays.filter(g=>!g.paid).reduce((a,g)=>a+amt(g),0);
+  $("lSum").innerHTML=`<div><b>${fmt(uses.reduce((a,g)=>a+g.rows.reduce((x,r)=>x-r.qty,0),0))}</b><small>${T("rounds shot")}</small></div>
+    <div><b>${eur(paid)}</b><small>${T("paid (MobilePay)")}</small></div><div><b style="${unpaid?"color:var(--accent)":""}">${eur(unpaid)}</b><small>${T("not paid")}</small></div>`;
   const K={use:"",buy:T("Refill"),move:T("Move"),count:T("Count"),handover:T("Hand-over")};
   const unpaidTag=`<span class="tag warn">${T("not paid")}</span>`,meta=g=>`${fiDate(g.date)}${g.by?" · "+esc(g.by):""}${g.note?" · "+esc(g.note):""}`;
   $("log").innerHTML=list.length?list.map(g=>{
@@ -497,7 +503,7 @@ function renderLog(){
   const ab=$("allBoxes");if(ab)ab.onclick=()=>{LOG_BOX=null;loadLog()};
 }
 $("lMonth").addEventListener("change",loadLog);
-$("lKind").addEventListener("change",renderLog);$("lFind").addEventListener("input",renderLog);
+$("lKind").addEventListener("change",renderLog);$("lBox").addEventListener("change",()=>{LOG_BOX=+$("lBox").value||null;loadLog()});$("lFind").addEventListener("input",renderLog);
 // Hide voided: remembered on this phone
 try{$("lHideVoid").checked=localStorage.getItem("ammo:hidevoid")==="1"}catch(e){}
 $("lHideVoid").addEventListener("change",()=>{try{localStorage.setItem("ammo:hidevoid",$("lHideVoid").checked?"1":"0")}catch(e){}renderLog()});

@@ -39,6 +39,7 @@ const ADMIN_EN={
 };
 const ADMIN_FI={
   "Shooters' entries – no paper log":"Ampujien kirjaukset – ilman paperilistaa","Paper log entries":"Paperilistan kirjaukset",
+  "All boxes":"Kaikki laatikot",
   "+ Paper log":"+ Paperilista","Enter from a paper log":"Kirjaa paperilistalta","+ Row":"+ Rivi","Remove row":"Poista rivi",
   "Price € / round":"Hinta € / patruuna","current price":"nykyinen hinta","paper":"paperi",
   "{n} entries · {r} rounds · {e}":"{n} kirjausta · {r} patruunaa · {e}","{n} entries saved":"{n} kirjausta tallennettu",
