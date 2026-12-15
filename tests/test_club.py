@@ -548,7 +548,7 @@ def test_paper_log(setup):
 
 
 def test_handouts(setup):
-    """Officer hands ammo out, takes the rest back: the difference is logged in the shooter's name, paid as ticked."""
+    """Officer notes rounds out and back – a check only: nothing is logged; the shooter's own entry is compared."""
     app, a, ids, codes = setup
     a.post("/ammo/api/c/testclub/moves", json={"kind": "buy", "box": ids["9 mm A"], "item": ids["Geco"], "qty": 500})
     if not users.by_name("cofficer"):
@@ -564,24 +564,25 @@ def test_handouts(setup):
     assert o.post(U, json={"box": ids["9 mm A"], "item": ids["Geco"], "name": "Liisa L", "qty": 50, "client_id": "c1"}).json["id"] == h1
     h2 = o.post(U, json={"box": ids["9 mm A"], "item": ids["Geco"], "name": "Pekka P", "qty": 30}).json["id"]
     h3 = o.post(U, json={"box": ids["9 mm A"], "item": ids["Geco"], "name": "Oops", "qty": 10}).json["id"]
-    assert _stock(a, "9 mm A") == 500                              # nothing logged while out
-    assert len([h for h in o.get(U).json["handouts"] if not h["back_at"]]) == 3
-    # back 18 of 50, paid there: 32 used
-    r = o.post(f"{U}/{h1}/return", json={"back": 18, "paid": True}).json["handout"]
-    assert r["back_qty"] == 18 and r["paid"] is True and r["ref"]
+    r = o.post(f"{U}/{h1}/return", json={"back": 18}).json["handout"]
+    assert r["back_qty"] == 18 and r["check"] == {"used": 32, "logged": 0, "open": False}
     assert o.post(f"{U}/{h1}/return", json={"back": 0}).json["handout"]["back_qty"] == 18   # sent twice: no change
-    # all back: nothing logged
-    assert o.post(f"{U}/{h2}/return", json={"back": 30}).json["handout"]["grp"] is None
+    assert o.post(f"{U}/{h2}/return", json={"back": 21}).status_code == 200
     assert o.post(f"{U}/{h3}/cancel").status_code == 200
     assert o.post(f"{U}/{h1}/cancel").status_code == 400            # already returned
     assert o.post(f"{U}/{h3}/return", json={"back": 0}).status_code == 404
     assert o.post(U, json={"box": ids["9 mm A"], "item": ids["762"], "name": "X Y", "qty": 5}).status_code == 400
-    h4 = o.post(U, json={"box": ids["9 mm A"], "item": ids["Geco"], "name": "Late L", "qty": 20}).json["id"]
-    assert o.post(f"{U}/{h4}/return", json={"back": 21}).status_code == 400          # more back than out
-    o.post(f"{U}/{h4}/return", json={"back": 5, "paid": False})
-    assert _stock(a, "9 mm A") == 500 - 32 - 15
-    log = [m for m in a.get("/ammo/api/c/testclub/log").json["moves"] if m["note"] == "hand-out"]
-    assert {(m["name"], -m["qty"], m["paid"], m["price"]) for m in log} == {("Liisa L", 32, 1, 0.30), ("Late L", 15, 0, 0.30)}
+    assert o.post(f"{U}/{h2}/return", json={"back": 99}).json["handout"]["back_qty"] == 21
+    assert _stock(a, "9 mm A") == 500                                # nothing logged from hand-outs
+    # the shooters log on the box form as usual: Liisa all 32 (name in other case), Pekka 5 of 9
+    anon = app.test_client()
+    for name, q in (("liisa l", 32), ("Pekka P", 5)):
+        assert anon.post(f"/ammo/api/b/{codes['9 mm A']}/use", json={"name": name, "date": _today(),
+                         "lines": [{"item": ids["Geco"], "qty": q}]}).status_code == 200
+    by = {h["name"]: h["check"] for h in o.get(U).json["handouts"]}
+    assert by["Liisa L"] == {"used": 32, "logged": 32, "open": False}
+    assert by["Pekka P"] == {"used": 9, "logged": 5, "open": False}
+    assert "Oops" not in by
     # not for box holders or shooters
     h = _login(app, "chold", "chold-password-1")
     assert h.get(U).status_code == 403

@@ -71,7 +71,8 @@
       <button type="submit" class="primary big" data-t="Hand out"></button>
     </form>
     <div><h2 style="margin:6px 0 0" id="hoOpenH"></h2><div id="hoOpen"></div></div>
-    <div id="hoDoneBox" hidden><h2 style="margin:6px 0 0" data-t="Returned today"></h2><div id="hoDone"></div></div>
+    <div id="hoDoneBox"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:6px"><h2 style="margin:0" data-t="Returned"></h2><select id="hoDay" style="width:auto"></select></div>
+      <p class="hint" style="margin:6px 0 0" data-t="hintCheck"></p><div id="hoDone"></div></div>
   </section>
   <label class="f" id="matchRow" hidden><span data-t="Match"></span><select id="match"></select></label>
   <div class="msg" id="msg" hidden></div>
@@ -106,19 +107,22 @@ const FI={Officer:"Toimitsija",Match:"Ottelu",Stage:"Rasti",Squad:"Ryhmä",All:"
   "Sent {n} saved entries":"Lähetetty {n} tallennettua kirjausta","Not saved:":"Ei tallentunut:",fewer:"Vähemmän",more:"Enemmän","Loan rifle":"Lainakivääri","Loan pistol":"Lainapistooli","Loan shotgun":"Lainahaulikko",
   "Other competitors ({n})":"Muut ampujat ({n})","Competitors ({n})":"Ampujat ({n})",Ammo:"Patruuna","+ another ammo":"+ Toinen patruuna",
   Matches:"Ottelut","Hand-outs":"Jaetut patruunat",Box:"Laatikko",Shooter:"Ampuja","Rounds out":"Annetaan (kpl)","Hand out":"Anna patruunat",
-  hintHo:"Anna ampujalle patruunat ennen rastia ja ota käyttämättömät takaisin sen jälkeen: lokiin kirjataan vain ero, ampujan nimellä ja omalla maksukoodilla.",
-  "Out now ({n})":"Annettuna nyt ({n})","Returned today":"Palautettu tänään","Back":"Palautui","Paid":"Maksettu","Return":"Palauta","Cancel":"Peru",
-  "Used {n} · {e}":"Käytetty {n} · {e}","none used":"ei käytetty","Nothing out.":"Ei annettuja patruunoita.",
+  hintHo:"Kirjaa ampujalle annetut patruunat ennen rastia ja palautuneet sen jälkeen. Ampuja kirjaa ja maksaa käyttämänsä patruunat itse laatikon QR-koodilla tavalliseen tapaan – tämä on vain tarkistus.",
+  hintCheck:"Vertailu ampujan omiin kirjauksiin samana päivänä samasta laatikosta (sama nimi).",
+  "Used {n}":"Käytetty {n}","logged {n}":"kirjattu {n}","not logged yet":"ei vielä kirjattu","logged {n} of {u}":"kirjattu {n}/{u}",
+  "Nothing returned.":"Ei palautuksia.",Today:"Tänään",
+  "Out now ({n})":"Annettuna nyt ({n})","Back":"Palautui","Return":"Palauta","Cancel":"Peru",
+  "none used":"ei käytetty","Nothing out.":"Ei annettuja patruunoita.",
   "{q} × {a} · {box} · {t}":"{q} × {a} · {box} · klo {t}","used {u} of {q} × {a}":"käytetty {u}/{q} × {a}",
-  "code":"koodi","not paid":"maksamatta","paid":"maksettu","all back":"kaikki palautettu",
+  "all back":"kaikki palautettu",
   "Cancel this hand-out? Nothing goes to the log.":"Perutaanko? Lokiin ei kirjata mitään.",
-  "Pay {e} to {mp} with the message {m}":"Maksu {e} MobilePaylla numeroon {mp}, viesti {m}","Pay {e} with the message {m}":"Maksu {e}, viesti {m}",
   "Write the shooter's name.":"Kirjoita ampujan nimi.","Add the rounds.":"Lisää patruunoiden määrä.",
   "No ammo with a price in the boxes yet – an admin adds them (Setup).":"Laatikoissa ei vielä ole hinnoiteltuja patruunoita – ylläpitäjä lisää ne (Asetukset).",
   "Handed out":"Annettu","Returned":"Palautettu"};
 let LANG=lsGet("ammo:adminlang")||((navigator.language||"").toLowerCase().startsWith("fi")?"fi":"en");
 const T=(s,v)=>{let r=(LANG==="fi"&&FI[s])||{hintRo:"For every competitor who used club ammo, enter the rounds they shot on this stage. Saved at once – also without signal; sent when the connection is back.",fewer:"Fewer",more:"More",
-    hintHo:"Hand a shooter club ammo before the stage and take the unused rounds back after: only the difference goes to the log, in the shooter's name with their own payment code."}[s]||s;
+    hintHo:"Note the rounds handed to a shooter before the stage and the rounds back after. The shooter logs and pays for the rounds used on the box's QR form as usual – this is only a check.",
+    hintCheck:"Compared with the shooter's own entries the same day from the same box (same name)."}[s]||s;
   if(v)for(const k in v)r=r.split("{"+k+"}").join(v[k]);return r};
 function applyLang(){document.documentElement.lang=LANG;
   document.querySelectorAll("#langs [data-lang]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.lang===LANG));
@@ -236,7 +240,7 @@ window.addEventListener("online",flush);setInterval(flush,20000);
 // Other officers' entries: reload now and then, when nothing waits to be sent and no number is being typed
 setInterval(()=>{if(M&&!queue().length&&document.visibilityState==="visible"&&!(document.activeElement&&document.activeElement.type==="number"))loadMatch(true)},45000);
 /* ---- hand-outs: ammo out before a stage, the rest back after; the difference goes to the log ---- */
-let HO=null,MODE=lsGet("ammo:romode")==="ho"?"ho":"match",MATCHES_LOADED=false;
+let HO_DAY=null,HO=null,MODE=lsGet("ammo:romode")==="ho"?"ho":"match",MATCHES_LOADED=false;
 const hhmm=s=>{const d=new Date(s);return isNaN(d)?"":String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")};
 const eur=n=>{const t=(Math.round((+n||0)*100)/100).toFixed(2);return(LANG==="fi"?t.replace(".",","):t)+" €"};
 const hoItem=h=>esc(h.calibre)+(h.iname?" "+esc(h.iname):"");
@@ -248,7 +252,7 @@ function setMode(m){MODE=m;lsSet("ammo:romode",m);
   if(m==="ho")loadHo();else if(!MATCHES_LOADED){MATCHES_LOADED=true;loadMatches().then(flush)}}
 $("modes").addEventListener("click",e=>{const b=e.target.closest("[data-mode]");if(b&&b.dataset.mode!==MODE)setMode(b.dataset.mode)});
 async function loadHo(){
-  try{HO=await api("GET",`c/${SLUG}/handouts`)}catch(e){$("hoMsg").textContent=e.message;$("hoMsg").hidden=false;return}
+  try{HO=await api("GET",`c/${SLUG}/handouts`+(HO_DAY?"?date="+HO_DAY:""))}catch(e){$("hoMsg").textContent=e.message;$("hoMsg").hidden=false;return}
   $("clubName").textContent=HO.club.name;
   const keep=lsGet("ammo:hobox"),bx=HO.boxes.some(b=>b.id===keep)?keep:(HO.boxes[0]||{}).id;
   $("hoBox").innerHTML=HO.boxes.map(b=>`<option value="${b.id}">${esc(b.name)}</option>`).join("");if(bx)$("hoBox").value=bx;
@@ -259,6 +263,7 @@ function fillItems(){const b=HO.boxes.find(x=>x.id===+$("hoBox").value),its=b?b.
   $("hoItem").innerHTML=its.map(i=>`<option value="${i.id}">${esc(i.calibre)}${i.name?" "+esc(i.name):""} · ${eur(i.price)}</option>`).join("");
   if(its.some(i=>i.id===keep))$("hoItem").value=keep;$("hoItemL").hidden=its.length<2;
   if(!HO.boxes.length){$("hoMsg").textContent=T("No ammo with a price in the boxes yet – an admin adds them (Setup).");$("hoMsg").hidden=false}}
+$("hoDay").addEventListener("change",()=>{HO_DAY=$("hoDay").value===HO.today?null:$("hoDay").value;loadHo()});
 $("hoBox").addEventListener("change",()=>{lsSet("ammo:hobox",+$("hoBox").value);fillItems()});
 $("hoItem").addEventListener("change",()=>lsSet("ammo:hoitem",+$("hoItem").value));
 $("hoQuick").innerHTML=[10,20,30,50,100].map(n=>`<button type="button" data-hq="${n}">${n}</button>`).join("");
@@ -279,27 +284,27 @@ function renderHo(){if(!HO)return;
   $("hoOpen").innerHTML=open.length?open.map(h=>`<div class="ho" data-h="${h.id}" data-q="${h.qty_out}" data-p="${h.price||0}">
       <div class="top"><div><b>${esc(h.name)}</b><small>${T("{q} × {a} · {box} · {t}",{q:h.qty_out,a:hoItem(h),box:esc(h.box),t:hhmm(h.out_at)})}${h.date!==HO.today?" · "+h.date.split("-").reverse().map(Number).join("."):""}${h.out_by?" · "+esc(h.out_by):""}</small></div>
         <button type="button" class="link" data-cancel>${T("Cancel")}</button></div>
-      <div class="act"><span class="hint">${T("Back")}</span><div class="ho-q"><button type="button" data-bd="-1">−</button><input type="number" data-back inputmode="numeric" min="0" max="${h.qty_out}" placeholder="0"><button type="button" data-bd="1">+</button></div>
-        <label class="check"><input type="checkbox" data-paid> ${T("Paid")}</label></div>
-      <div class="act" style="justify-content:space-between"><span class="used" data-used>${usedTxt(h.qty_out,0,h.price)}</span><button type="button" class="primary" data-return>${T("Return")}</button></div></div>`).join("")
+      <div class="act"><span class="hint">${T("Back")}</span><div class="ho-q"><button type="button" data-bd="-1">−</button><input type="number" data-back inputmode="numeric" min="0" max="${h.qty_out}" placeholder="0"><button type="button" data-bd="1">+</button></div></div>
+      <div class="act" style="justify-content:space-between"><span class="used" data-used>${usedTxt(h.qty_out,0)}</span><button type="button" class="primary" data-return>${T("Return")}</button></div></div>`).join("")
     :`<div class="hint" style="padding:10px 0">${T("Nothing out.")}</div>`;
-  $("hoDoneBox").hidden=!done.length;
-  $("hoDone").innerHTML=done.map(h=>{const u=h.qty_out-(h.back_qty||0),amt=u*(h.price||0);
+  $("hoDone").innerHTML=done.length?done.map(h=>{const u=h.qty_out-(h.back_qty||0),c=h.check||{used:u,logged:0};
+    const st=c.open?"":c.logged===c.used?`<span class="tag">✓ ${T("logged {n}",{n:c.logged})}</span>`
+      :!c.logged?`<span class="tag warn">${T("not logged yet")}</span>`:`<span class="tag warn">${T("logged {n} of {u}",{n:c.logged,u:c.used})}</span>`;
     return`<div class="ho done"><div class="top"><div><b>${esc(h.name)}</b><small>${u?T("used {u} of {q} × {a}",{u,q:h.qty_out,a:hoItem(h)}):T("all back")} · ${esc(h.box)} · ${hhmm(h.back_at)}${h.back_by?" · "+esc(h.back_by):""}</small></div>
-      ${u?`<div style="text-align:right"><b class="used">${eur(amt)}</b><small style="display:block">${T("code")} <span class="code">${esc(h.ref||"")}</span>${h.paid?`<span class="tag">${T("paid")}</span>`:`<span class="tag warn">${T("not paid")}</span>`}</small></div>`:""}</div>
-      ${u&&!h.paid?`<div class="hint">${payTxt(amt,h.ref)}</div>`:""}</div>`}).join("");
+      <div style="text-align:right;flex-shrink:0">${u||c.logged?st:""}</div></div></div>`}).join("")
+    :`<div class="hint" style="padding:10px 0">${T("Nothing returned.")}</div>`;
+  $("hoDay").innerHTML=[...new Set([HO.today,HO.date].concat(HO.days||[]))].sort().reverse().map(d=>`<option value="${d}"${d===HO.date?" selected":""}>${d===HO.today?T("Today"):d.split("-").reverse().map(Number).join(".")}</option>`).join("");
 }
-const usedTxt=(q,back,price)=>{const u=q-back;return u?T("Used {n} · {e}",{n:u,e:eur(u*price)}):T("none used")};
-const payTxt=(amt,ref)=>{const m=(HO.club.pay_msg?HO.club.pay_msg+" ":"")+(ref||"");return HO.club.mobilepay?T("Pay {e} to {mp} with the message {m}",{e:eur(amt),mp:esc(HO.club.mobilepay),m:"<b>"+esc(m)+"</b>"}):T("Pay {e} with the message {m}",{e:eur(amt),m:"<b>"+esc(m)+"</b>"})};
+const usedTxt=(q,back)=>{const u=q-back;return u?T("Used {n}",{n:u}):T("none used")};
 function backOf(card){const q=+card.dataset.q,i=card.querySelector("[data-back]");return Math.max(0,Math.min(q,parseInt(i.value,10)||0))}
-$("hoOpen").addEventListener("input",e=>{const c=e.target.closest("[data-h]");if(c)c.querySelector("[data-used]").textContent=usedTxt(+c.dataset.q,backOf(c),+c.dataset.p)});
+$("hoOpen").addEventListener("input",e=>{const c=e.target.closest("[data-h]");if(c)c.querySelector("[data-used]").textContent=usedTxt(+c.dataset.q,backOf(c))});
 $("hoOpen").addEventListener("click",async e=>{const c=e.target.closest("[data-h]");if(!c)return;const id=+c.dataset.h;
   const bd=e.target.closest("[data-bd]");
-  if(bd){const i=c.querySelector("[data-back]");i.value=Math.max(0,Math.min(+c.dataset.q,(parseInt(i.value,10)||0)+ +bd.dataset.bd));c.querySelector("[data-used]").textContent=usedTxt(+c.dataset.q,backOf(c),+c.dataset.p);return}
+  if(bd){const i=c.querySelector("[data-back]");i.value=Math.max(0,Math.min(+c.dataset.q,(parseInt(i.value,10)||0)+ +bd.dataset.bd));c.querySelector("[data-used]").textContent=usedTxt(+c.dataset.q,backOf(c));return}
   if(e.target.closest("[data-cancel]")){if(!confirm(T("Cancel this hand-out? Nothing goes to the log.")))return;
     try{await api("POST",`c/${SLUG}/handouts/${id}/cancel`);await loadHo()}catch(x){toast(x.message)}return}
   const rb=e.target.closest("[data-return]");if(!rb)return;rb.disabled=true;
-  try{await api("POST",`c/${SLUG}/handouts/${id}/return`,{back:backOf(c),paid:c.querySelector("[data-paid]").checked});toast(T("Returned"));await loadHo()}
+  try{await api("POST",`c/${SLUG}/handouts/${id}/return`,{back:backOf(c)});toast(T("Returned"));await loadHo()}
   catch(x){toast(x.message);rb.disabled=false}});
 
 if("serviceWorker" in navigator)navigator.serviceWorker.register("/ammo/sw.js",{scope:"/ammo/"}).catch(()=>{});

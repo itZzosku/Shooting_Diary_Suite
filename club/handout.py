@@ -1,16 +1,16 @@
-"""Hand-outs: a range officer hands a shooter club ammo from a box before a stage and takes the rest back after.
-Only the difference is logged – one shooter's entry (kind use, own payment code, note "hand-out") written when the
-ammo comes back, paid or not as the officer ticks. Until then the hand-out is open and the box's stock unchanged.
+"""Hand-outs: a check on the shooters' own entries. A range officer notes the rounds handed to a shooter from a
+box before a stage and the rounds that came back after; the difference is what the shooter should log on the box's
+QR form (and pay with its code) as usual. Nothing is logged from here: the officer page and the admins see, per
+shooter, box and day, the rounds used by the hand-outs next to the rounds the shooter logged.
 
-  handouts   one row per hand-out: box, ammo, name, rounds out (price taken when handed out); when returned:
-             rounds back, who took them back and the log entry (grp); cancelled_at for one made by mistake
+  handouts   one row per hand-out: box, ammo, name, rounds out; when returned: rounds back and who took them back;
+             cancelled_at for one made by mistake (grp: an entry logged by an earlier version, kept)
 """
 import time
 
 from flask import jsonify
 
-from . import (_body, _clean, _club_for, _err, _grp, _int, _items_for, _now, _ref, _user_names, box_cals, cbp, cdb,
-               MAX_ROUNDS)
+from . import (_body, _clean, _club_for, _err, _int, _items_for, _now, _user_names, box_cals, cbp, cdb, MAX_ROUNDS)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS handouts (
@@ -43,6 +43,27 @@ def _today():
     return time.strftime("%Y-%m-%d", time.localtime())
 
 
+def _key(name):
+    return " ".join(str(name or "").lower().split())
+
+
+def _checks(conn, club_id, rows):
+    """(date, box, name) → {used: rounds by returned hand-outs, logged: rounds the shooter logged that day in that box}."""
+    out = {}
+    for r in rows:
+        k = (r["date"], r["box_id"], _key(r["name"]))
+        c = out.setdefault(k, {"used": 0, "logged": None, "open": False})
+        if r["back_at"]:
+            c["used"] += r["qty_out"] - (r["back_qty"] or 0)
+        else:
+            c["open"] = True
+    for (d, box, name), c in out.items():
+        c["logged"] = sum(-m["qty"] for m in conn.execute(
+            "SELECT name, qty FROM moves WHERE club_id=? AND kind='use' AND date=? AND box_id=? AND voided_at IS NULL "
+            "AND COALESCE(note,'')<>'hand-out'", (club_id, d, box)) if _key(m["name"]) == name)
+    return out
+
+
 def _out(conn, rows):
     names = _user_names({r["out_by"] for r in rows} | {r["back_by"] for r in rows} - {None})
     out = []
@@ -53,25 +74,36 @@ def _out(conn, rows):
             m = conn.execute("SELECT ref, paid FROM moves WHERE grp=? LIMIT 1", (r["grp"],)).fetchone()
             d["ref"], d["paid"] = (m["ref"], bool(m["paid"])) if m else (None, False)
         out.append(d)
+    if rows:
+        checks = _checks(conn, rows[0]["club_id"], rows)
+        for d in out:
+            d["check"] = checks[(d["date"], d["box_id"], _key(d["name"]))]
     return out
 
 
 @cbp.get("/api/c/<slug>/handouts")
 def api_handouts(slug):
-    """Open hand-outs (any day) and today's returned ones, with the boxes and their ammo."""
+    """Open hand-outs (any day) and the returned ones of ?date= (default today), with the boxes and their ammo."""
+    from flask import request
+    from . import DATE_RE
     club, _u, _role = _club_for(slug, need="officer")
     conn = cdb()
+    day = request.args.get("date") or _today()
+    if not DATE_RE.match(day):
+        day = _today()
     rows = conn.execute("SELECT h.*, b.name AS box, i.calibre, i.name AS iname FROM handouts h "
                         "JOIN boxes b ON b.id=h.box_id JOIN items i ON i.id=h.item_id WHERE h.club_id=? AND "
                         "h.cancelled_at IS NULL AND (h.back_at IS NULL OR h.date=?) ORDER BY h.out_at DESC",
-                        (club["id"], _today())).fetchall()
+                        (club["id"], day)).fetchall()
+    days = [r["date"] for r in conn.execute("SELECT DISTINCT date FROM handouts WHERE club_id=? AND cancelled_at IS NULL "
+                                            "ORDER BY date DESC LIMIT 60", (club["id"],))]
     boxes = []
     for b in conn.execute("SELECT * FROM boxes WHERE club_id=? AND NOT archived ORDER BY name COLLATE NOCASE",
                           (club["id"],)):
         items = _items_for(conn, club["id"], box_cals(b))
         if items:
             boxes.append({"id": b["id"], "name": b["name"], "items": items})
-    return jsonify(handouts=_out(conn, rows), boxes=boxes, today=_today(),
+    return jsonify(handouts=_out(conn, rows), boxes=boxes, today=_today(), date=day, days=days,
                    club={"name": club["name"], "mobilepay": club["mobilepay"] or "", "pay_msg": club["pay_msg"] or ""})
 
 
@@ -116,7 +148,7 @@ def _open(conn, club, hid):
 
 @cbp.post("/api/c/<slug>/handouts/<int:hid>/return")
 def api_handout_return(slug, hid):
-    """Take the rest back: {back, paid}. The rounds used (out − back) go to the log as the shooter's entry."""
+    """Take the rest back: {back}. Nothing is logged: the shooter logs the rounds used on the box form."""
     club, u, _role = _club_for(slug, need="officer")
     b, conn = _body(), cdb()
     h = _open(conn, club, hid)
@@ -128,14 +160,7 @@ def api_handout_return(slug, hid):
         back = _int(b.get("back") or 0, 0, h["qty_out"])
     except (TypeError, ValueError):
         return _err(f"Back: a whole number from 0 to {h['qty_out']}.")
-    used, grp = h["qty_out"] - back, None
-    if used:
-        grp = _grp()
-        conn.execute("INSERT INTO moves(club_id,grp,kind,box_id,item_id,qty,price,name,date,at,paid,ref,note,by_uid) "
-                     "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                     (club["id"], grp, "use", h["box_id"], h["item_id"], -used, h["price"], h["name"], h["date"], _now(),
-                      1 if b.get("paid") else 0, _ref(), "hand-out", u["id"]))
-    conn.execute("UPDATE handouts SET back_qty=?, back_at=?, back_by=?, grp=? WHERE id=?", (back, _now(), u["id"], grp, hid))
+    conn.execute("UPDATE handouts SET back_qty=?, back_at=?, back_by=? WHERE id=?", (back, _now(), u["id"], hid))
     conn.commit()
     return jsonify(ok=True, handout=_out(conn, [_open(conn, club, hid)])[0])
 
@@ -149,7 +174,7 @@ def api_handout_cancel(slug, hid):
     if not h:
         return _err("not_found", 404)
     if h["back_at"]:
-        return _err("Already returned – void the entry in the log instead.")
+        return _err("Already returned.")
     conn.execute("UPDATE handouts SET cancelled_at=? WHERE id=?", (_now(), hid))
     conn.commit()
     return jsonify(ok=True)
