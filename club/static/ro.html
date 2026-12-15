@@ -43,6 +43,7 @@
 .ho .top small{display:block;color:var(--muted);font-size:.8rem}
 .ho .act{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .ho .used{font-family:var(--f-mono);font-weight:600}
+.ho-two{display:flex;gap:10px 18px;flex-wrap:wrap}.ho-two>div{display:flex;flex-direction:column;gap:4px}
 .ho.done{opacity:.85}.ho .code{font-family:var(--f-mono);font-weight:700}
 .tag{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;border:1px solid var(--line);font-size:.7rem;font-weight:700;vertical-align:2px}
 .tag.warn{border-color:var(--accent);color:var(--accent)}
@@ -109,7 +110,7 @@ const FI={Officer:"Toimitsija",Match:"Ottelu",Stage:"Rasti",Squad:"Ryhmä",All:"
   Matches:"Ottelut","Hand-outs":"Jaetut patruunat",Box:"Laatikko",Shooter:"Ampuja","Rounds out":"Annetaan (kpl)","Hand out":"Anna patruunat",
   hintHo:"Kirjaa ampujalle annetut patruunat ennen rastia ja palautuneet sen jälkeen. Ampuja kirjaa ja maksaa käyttämänsä patruunat itse laatikon QR-koodilla tavalliseen tapaan – tämä on vain tarkistus.",
   hintCheck:"Vertailu ampujan omiin kirjauksiin samana päivänä samasta laatikosta (sama nimi).",
-  "Used {n}":"Käytetty {n}","logged {n}":"kirjattu {n}","not logged yet":"ei vielä kirjattu","logged {n} of {u}":"kirjattu {n}/{u}",
+  "Used {n}":"Käytetty {n}",Used:"Käytetty","logged {n}":"kirjattu {n}","not logged yet":"ei vielä kirjattu","logged {n} of {u}":"kirjattu {n}/{u}",
   "Nothing returned.":"Ei palautuksia.",Today:"Tänään",
   "Out now ({n})":"Annettuna nyt ({n})","Back":"Palautui","Return":"Palauta","Cancel":"Peru",
   "none used":"ei käytetty","Nothing out.":"Ei annettuja patruunoita.",
@@ -286,8 +287,8 @@ function renderHo(){if(!HO)return;
   $("hoOpen").innerHTML=open.length?open.map(h=>`<div class="ho" data-h="${h.id}" data-q="${h.qty_out}" data-p="${h.price||0}">
       <div class="top"><div><b>${esc(h.name)}</b><small>${T("{q} × {a} · {box} · {t}",{q:h.qty_out,a:hoItem(h),box:esc(h.box),t:hhmm(h.out_at)})}${h.date!==HO.today?" · "+h.date.split("-").reverse().map(Number).join("."):""}${h.out_by?" · "+esc(h.out_by):""}</small></div>
         <button type="button" class="link" data-cancel>${T("Cancel")}</button></div>
-      <div class="act"><span class="hint">${T("Back")}</span><div class="ho-q"><button type="button" data-bd="-1">−</button><input type="number" data-back inputmode="numeric" min="0" max="${h.qty_out}" placeholder="0"><button type="button" data-bd="1">+</button></div></div>
-      <div class="act" style="justify-content:space-between"><span class="used" data-used>${usedTxt(h.qty_out,0)}</span><button type="button" class="primary" data-return>${T("Return")}</button></div></div>`).join("")
+      <div class="ho-two">${["back","used"].map(k=>`<div><span class="hint">${T(k==="back"?"Back":"Used")}</span><div class="ho-q"><button type="button" data-step="${k}" data-d="-1">−</button><input type="number" data-k="${k}" inputmode="numeric" min="0" max="${h.qty_out}" placeholder="${k==="back"?0:h.qty_out}"><button type="button" data-step="${k}" data-d="1">+</button></div></div>`).join("")}</div>
+      <div class="act" style="justify-content:flex-end"><button type="button" class="primary" data-return>${T("Return")}</button></div></div>`).join("")
     :`<div class="hint" style="padding:10px 0">${T("Nothing out.")}</div>`;
   $("hoDone").innerHTML=done.length?done.map(h=>{const u=h.qty_out-(h.back_qty||0),c=h.check||{used:u,logged:0};
     const st=c.open?"":c.logged===c.used?`<span class="tag">✓ ${T("logged {n}",{n:c.logged})}</span>`
@@ -297,12 +298,22 @@ function renderHo(){if(!HO)return;
     :`<div class="hint" style="padding:10px 0">${T("Nothing returned.")}</div>`;
   $("hoDay").innerHTML=[...new Set([HO.today,HO.date].concat(HO.days||[]))].sort().reverse().map(d=>`<option value="${d}"${d===HO.date?" selected":""}>${d===HO.today?T("Today"):d.split("-").reverse().map(Number).join(".")}</option>`).join("");
 }
-const usedTxt=(q,back)=>{const u=q-back;return u?T("Used {n}",{n:u}):T("none used")};
-function backOf(card){const q=+card.dataset.q,i=card.querySelector("[data-back]");return Math.max(0,Math.min(q,parseInt(i.value,10)||0))}
-$("hoOpen").addEventListener("input",e=>{const c=e.target.closest("[data-h]");if(c)c.querySelector("[data-used]").textContent=usedTxt(+c.dataset.q,backOf(c))});
+/* Back and Used are two views of one number: typing either fills in the other (Used = out − Back) */
+const clampQ=(c,v)=>Math.max(0,Math.min(+c.dataset.q,v));
+function setPair(c,k,v){const q=+c.dataset.q,o=k==="back"?"used":"back";v=clampQ(c,v);
+  c.querySelector(`[data-k="${k}"]`).value=v;c.querySelector(`[data-k="${o}"]`).value=q-v}
+function backOf(card){const q=+card.dataset.q,b=card.querySelector('[data-k="back"]').value,u=card.querySelector('[data-k="used"]').value;
+  return b!==""?clampQ(card,parseInt(b,10)||0):u!==""?q-clampQ(card,parseInt(u,10)||0):0}
+$("hoOpen").addEventListener("input",e=>{const c=e.target.closest("[data-h]"),k=e.target.dataset&&e.target.dataset.k;if(!c||!k)return;
+  const o=c.querySelector(`[data-k="${k==="back"?"used":"back"}"]`);
+  if(e.target.value===""){o.value="";return}
+  const v=clampQ(c,parseInt(e.target.value,10)||0);o.value=+c.dataset.q-v});
+$("hoOpen").addEventListener("change",e=>{const c=e.target.closest("[data-h]"),k=e.target.dataset&&e.target.dataset.k;
+  if(c&&k&&e.target.value!=="")setPair(c,k,parseInt(e.target.value,10)||0)});        // tidy an out-of-range number
 $("hoOpen").addEventListener("click",async e=>{const c=e.target.closest("[data-h]");if(!c)return;const id=+c.dataset.h;
-  const bd=e.target.closest("[data-bd]");
-  if(bd){const i=c.querySelector("[data-back]");i.value=Math.max(0,Math.min(+c.dataset.q,(parseInt(i.value,10)||0)+ +bd.dataset.bd));c.querySelector("[data-used]").textContent=usedTxt(+c.dataset.q,backOf(c));return}
+  const st=e.target.closest("[data-step]");
+  if(st){const k=st.dataset.step,i=c.querySelector(`[data-k="${k}"]`),cur=i.value!==""?parseInt(i.value,10)||0:(k==="back"?backOf(c):+c.dataset.q-backOf(c));
+    setPair(c,k,cur+ +st.dataset.d);return}
   if(e.target.closest("[data-cancel]")){if(!confirm(T("Cancel this hand-out? Nothing goes to the log.")))return;
     try{await api("POST",`c/${SLUG}/handouts/${id}/cancel`);await loadHo()}catch(x){toast(x.message)}return}
   const rb=e.target.closest("[data-return]");if(!rb)return;rb.disabled=true;
