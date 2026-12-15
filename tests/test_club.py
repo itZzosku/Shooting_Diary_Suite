@@ -588,6 +588,15 @@ def test_handouts(setup):
     assert h.get(U).status_code == 403
     # the admin page's month view (and one box)
     m = a.get(U + "?month=" + _today()[:7]).json["handouts"]
-    assert {x["name"] for x in m} == {"Liisa L", "Pekka P"}
+    assert {x["name"] for x in m if not x["cancelled_at"]} == {"Liisa L", "Pekka P"}
+    assert {x["name"] for x in m if x["cancelled_at"]} == {"Oops"}             # voided ones are listed, marked
     assert a.get(U + "?month=" + _today()[:7] + f"&box={ids['9 mm B']}").json["handouts"] == []
     assert a.get(U + "?month=2026-13x").status_code == 400
+    # an admin voids a returned hand-out: it stays in the month list, marked, and leaves the check; restore brings it back
+    assert a.post(f"{U}/{h1}/cancel", json={}).status_code == 200
+    m = {x["name"]: x for x in a.get(U + "?month=" + _today()[:7]).json["handouts"]}
+    assert m["Liisa L"]["cancelled_at"] and m["Liisa L"]["cancelled_by"] == "cadmin"
+    assert "Liisa L" not in {x["name"] for x in o.get(U).json["handouts"]}
+    assert o.post(f"{U}/{h1}/cancel", json={"restore": True}).status_code == 403          # officers can't restore
+    assert a.post(f"{U}/{h1}/cancel", json={"restore": True}).status_code == 200
+    assert {x["name"] for x in o.get(U).json["handouts"]} >= {"Liisa L"}

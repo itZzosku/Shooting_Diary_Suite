@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS handouts (
     back_by INTEGER,
     grp TEXT,
     cancelled_at TEXT,
+    cancelled_by INTEGER,
     client_id TEXT UNIQUE
 );
 CREATE INDEX IF NOT EXISTS handouts_club ON handouts(club_id, back_at);
@@ -37,6 +38,8 @@ CREATE INDEX IF NOT EXISTS handouts_club ON handouts(club_id, back_at);
 
 def init_db(conn):
     conn.executescript(SCHEMA)
+    if "cancelled_by" not in {r[1] for r in conn.execute("PRAGMA table_info(handouts)")}:
+        conn.execute("ALTER TABLE handouts ADD COLUMN cancelled_by INTEGER")
 
 
 def _today():
@@ -53,6 +56,8 @@ def _checks(conn, club_id, rows):
     for r in rows:
         k = (r["date"], r["box_id"], _key(r["name"]))
         c = out.setdefault(k, {"used": 0, "logged": None, "open": False})
+        if r["cancelled_at"]:
+            continue                                  # voided: not part of the check
         if r["back_at"]:
             c["used"] += r["qty_out"] - (r["back_qty"] or 0)
         else:
@@ -65,11 +70,12 @@ def _checks(conn, club_id, rows):
 
 
 def _out(conn, rows):
-    names = _user_names({r["out_by"] for r in rows} | {r["back_by"] for r in rows} - {None})
+    names = _user_names({r["out_by"] for r in rows} | {r["back_by"] for r in rows} | {r["cancelled_by"] for r in rows} - {None})
     out = []
     for r in rows:
         d = dict(r)
-        d["out_by"], d["back_by"] = names.get(r["out_by"]), names.get(r["back_by"])
+        d["out_by"], d["back_by"], d["cancelled_by"] = (names.get(r["out_by"]), names.get(r["back_by"]),
+                                                        names.get(r["cancelled_by"]))
         if r["grp"]:
             m = conn.execute("SELECT ref, paid FROM moves WHERE grp=? LIMIT 1", (r["grp"],)).fetchone()
             d["ref"], d["paid"] = (m["ref"], bool(m["paid"])) if m else (None, False)
@@ -98,7 +104,7 @@ def api_handouts(slug):
         box = request.args.get("box", type=int)
         rows = conn.execute("SELECT h.*, b.name AS box, i.calibre, i.name AS iname FROM handouts h "
                             "JOIN boxes b ON b.id=h.box_id JOIN items i ON i.id=h.item_id WHERE h.club_id=? AND "
-                            "h.cancelled_at IS NULL AND h.date LIKE ? AND (? IS NULL OR h.box_id=?) "
+                            "h.date LIKE ? AND (? IS NULL OR h.box_id=?) "
                             "ORDER BY h.date DESC, h.out_at DESC", (club["id"], month + "-%", box, box)).fetchall()
         return jsonify(handouts=_out(conn, rows), month=month)
     rows = conn.execute("SELECT h.*, b.name AS box, i.calibre, i.name AS iname FROM handouts h "
@@ -177,14 +183,22 @@ def api_handout_return(slug, hid):
 
 @cbp.post("/api/c/<slug>/handouts/<int:hid>/cancel")
 def api_handout_cancel(slug, hid):
-    """A hand-out made by mistake (still open): gone, nothing logged."""
-    club, _u, _role = _club_for(slug, need="officer")
-    conn = cdb()
+    """Void a hand-out: an officer one still out (made by mistake), an admin any (it stays, crossed out, and drops
+    out of the checks). {restore: true} (admins) brings a voided one back."""
+    from flask import request
+    club, u, role = _club_for(slug, need="officer")
+    b, conn = request.get_json(silent=True) or {}, cdb()
     h = _open(conn, club, hid)
     if not h:
         return _err("not_found", 404)
-    if h["back_at"]:
-        return _err("Already returned.")
-    conn.execute("UPDATE handouts SET cancelled_at=? WHERE id=?", (_now(), hid))
+    if isinstance(b, dict) and b.get("restore"):
+        if role != "admin":
+            return _err("admin_only", 403)
+        conn.execute("UPDATE handouts SET cancelled_at=NULL, cancelled_by=NULL WHERE id=?", (hid,))
+    else:
+        if h["back_at"] and role != "admin":
+            return _err("Already returned – an admin can void it on the admin page.")
+        if not h["cancelled_at"]:
+            conn.execute("UPDATE handouts SET cancelled_at=?, cancelled_by=? WHERE id=?", (_now(), u["id"], hid))
     conn.commit()
     return jsonify(ok=True)

@@ -472,17 +472,19 @@ async function loadHoLog(){const m=LOG.month,key=m+"|"+(LOG_BOX||"");
   catch(e){toast(e.message);return}
   if($("lKind").value==="ho")renderHoLog()}
 function renderHoLog(){
-  const q=$("lFind").value.trim().toLowerCase(),list=HOLOG.list.filter(h=>!q||h.name.toLowerCase().includes(q));
+  const q=$("lFind").value.trim().toLowerCase(),list=HOLOG.list.filter(h=>(!q||h.name.toLowerCase().includes(q))&&!($("lHideVoid").checked&&h.cancelled_at));
   const seen=new Set();let used=0,logged=0,missing=0;
   list.forEach(h=>{const c=h.check,k=h.date+"|"+h.box_id+"|"+h.name.toLowerCase();
-    if(!c||seen.has(k))return;seen.add(k);used+=c.used;logged+=Math.min(c.logged,c.used);missing+=Math.max(0,c.used-c.logged)});
+    if(!c||h.cancelled_at||seen.has(k))return;seen.add(k);used+=c.used;logged+=Math.min(c.logged,c.used);missing+=Math.max(0,c.used-c.logged)});
   $("lSum").innerHTML=`<div><b>${fmt(used)}</b><small>${T("used (hand-outs)")}</small></div><div><b>${fmt(logged)}</b><small>${T("logged by the shooters")}</small></div>
     <div><b style="${missing?"color:var(--accent)":""}">${fmt(missing)}</b><small>${T("not logged")}</small></div>`;
   $("log").innerHTML=list.length?list.map(h=>{const u=h.qty_out-(h.back_qty||0),c=h.check||{used:0,logged:0};
-    const st=!h.back_at?`<span class="tag">${T("out now")}</span>`:c.open?"":c.logged===c.used?(u?`<span class="tag">✓ ${T("logged {n}",{n:c.logged})}</span>`:"")
+    const vd=!!h.cancelled_at;
+    const st=vd?"":!h.back_at?`<span class="tag">${T("out now")}</span>`:c.open?"":c.logged===c.used?(u?`<span class="tag">✓ ${T("logged {n}",{n:c.logged})}</span>`:"")
       :!c.logged?`<span class="tag warn">${T("not logged yet")}</span>`:`<span class="tag warn">${T("logged {n} of {u}",{n:c.logged,u:c.used})}</span>`;
-    return`<div class="row"><div class="what"><b>${esc(h.name)}</b> · ${h.back_at?(u?T("used {u} of {q}",{u,q:h.qty_out}):T("all back")):T("{q} out",{q:h.qty_out})} × ${esc(h.calibre)}${h.iname?" "+esc(h.iname):""}${st}
-      <br><small>${fiDate(h.date)} · ${esc(h.box)}${h.out_by?" · "+esc(h.out_by):""}</small></div><div class="r"><div class="num">${h.back_at?fmt(u):""}</div></div></div>`}).join("")
+    return`<div class="row${vd?" void":""}"><div class="what"><b>${esc(h.name)}</b> · ${h.back_at?(u?T("used {u} of {q}",{u,q:h.qty_out}):T("all back")):T("{q} out",{q:h.qty_out})} × ${esc(h.calibre)}${h.iname?" "+esc(h.iname):""}${st}
+      <br><small>${fiDate(h.date)} · ${esc(h.box)}${h.out_by?" · "+esc(h.out_by):""}</small>${vd?`<br><small>${h.cancelled_by?T("Voided by {name}",{name:esc(h.cancelled_by)}):T("Voided")}</small>`:""}</div>
+      <div class="r"><div class="num">${h.back_at?fmt(u):""}</div><button class="link" type="button" data-hovoid="${h.id}" data-undo="${vd?1:""}">${T(vd?"Restore":"Void")}</button></div></div>`}).join("")
     :`<p class="hint">${T("No hand-outs this month.")}</p>`;
 }
 function renderLog(){
@@ -527,7 +529,10 @@ function renderLog(){
   const ab=$("allBoxes");if(ab)ab.onclick=()=>{LOG_BOX=null;loadLog()};
 }
 $("lMonth").addEventListener("change",loadLog);
-$("lKind").addEventListener("change",renderLog);$("lBox").addEventListener("change",()=>{LOG_BOX=+$("lBox").value||null;loadLog()});$("lFind").addEventListener("input",renderLog);
+$("lKind").addEventListener("change",renderLog);
+$("log").addEventListener("click",async e=>{const b=e.target.closest("[data-hovoid]");if(!b)return;e.stopPropagation();
+  const undo=!!b.dataset.undo;if(!undo&&!confirm(T("Void this hand-out? It stays in the list, crossed out, and leaves the check.")))return;
+  try{await api("POST",`c/${SLUG}/handouts/${b.dataset.hovoid}/cancel`,undo?{restore:true}:{});HOLOG=null;loadHoLog()}catch(x){toast(x.message)}},true);$("lBox").addEventListener("change",()=>{LOG_BOX=+$("lBox").value||null;loadLog()});$("lFind").addEventListener("input",renderLog);
 // Hide voided: remembered on this phone
 try{$("lHideVoid").checked=localStorage.getItem("ammo:hidevoid")==="1"}catch(e){}
 $("lHideVoid").addEventListener("change",()=>{try{localStorage.setItem("ammo:hidevoid",$("lHideVoid").checked?"1":"0")}catch(e){}renderLog()});
