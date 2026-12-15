@@ -240,11 +240,13 @@ window.addEventListener("online",flush);setInterval(flush,20000);
 // Other officers' entries: reload now and then, when nothing waits to be sent and no number is being typed
 setInterval(()=>{if(M&&!queue().length&&document.visibilityState==="visible"&&!(document.activeElement&&document.activeElement.type==="number"))loadMatch(true)},45000);
 /* ---- hand-outs: ammo out before a stage, the rest back after; the difference goes to the log ---- */
-let HO_DAY=null,HO=null,MODE=lsGet("ammo:romode")==="ho"?"ho":"match",MATCHES_LOADED=false;
+const VIEW=new URLSearchParams(location.search).get("view");      // ?view=ho: the admin page's Hand-outs link
+let HO_DAY=null,HO=null,MODE=VIEW==="ho"||(!VIEW&&lsGet("ammo:romode")==="ho")?"ho":"match",MATCHES_LOADED=false;
 const hhmm=s=>{const d=new Date(s);return isNaN(d)?"":String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")};
 const eur=n=>{const t=(Math.round((+n||0)*100)/100).toFixed(2);return(LANG==="fi"?t.replace(".",","):t)+" €"};
 const hoItem=h=>esc(h.calibre)+(h.iname?" "+esc(h.iname):"");
 function setMode(m){MODE=m;lsSet("ammo:romode",m);
+  if(m==="ho")try{history.replaceState(null,"",location.pathname+"?view=ho")}catch(e){}
   document.querySelectorAll("#modes [data-mode]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.mode===m));
   $("hoSec").hidden=m!=="ho";
   ["matchRow","msg","main"].forEach(id=>{if(m==="ho")$(id).dataset.was=$(id).hidden?"1":"",$(id).hidden=true;else if($(id).dataset.was!=null)$(id).hidden=$(id).dataset.was==="1"});

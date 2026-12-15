@@ -69,6 +69,7 @@
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <div class="langs" role="group" aria-label="Kieli / Language" id="langs"><button type="button" data-lang="fi">FI</button><button type="button" data-lang="en">EN</button></div>
+      <a class="ghost" id="hoLink" hidden data-t="Hand-outs"></a>
       <a class="ghost" href="/diary/">Shooting Diary</a>
     </div>
   </header>
@@ -230,7 +231,7 @@ async function load(){
 function renderHead(){
   document.title=S.club.name+" · "+T("Club ammo");$("clubName").textContent=S.club.name;
   $("roleTxt").textContent=" · "+T(isAdmin()?"admin":"box holder");
-  $("setupTab").hidden=!isAdmin();$("paperBtn").hidden=!isAdmin();$("roLink").hidden=!isAdmin();$("roLink").href="/ammo/"+SLUG+"/ro";$("matchTab").hidden=!isAdmin();$("feesTab").hidden=!isAdmin();
+  $("setupTab").hidden=!isAdmin();$("paperBtn").hidden=!isAdmin();$("roLink").hidden=$("hoLink").hidden=!isAdmin();$("roLink").href=$("hoLink").href="/ammo/"+SLUG+"/ro?view=ho";$("matchTab").hidden=!isAdmin();$("feesTab").hidden=!isAdmin();
 }
 
 /* ---- warnings ---- */
