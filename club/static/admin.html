@@ -97,7 +97,7 @@
       <label class="f"><span data-t="Box"></span><select id="lBox"></select></label>
     </div>
     <div>
-      <label class="f"><span data-t="Show"></span><select id="lKind"><option value="" data-t="Everything"></option><option value="use" data-t="Shooters' entries"></option><option value="app" data-t="Shooters' entries – no paper log"></option><option value="paper" data-t="Paper log entries"></option>
+      <label class="f"><span data-t="Show"></span><select id="lKind"><option value="" data-t="Everything"></option><option value="use" data-t="Shooters' entries"></option><option value="app" data-t="Shooters' entries – no paper log"></option><option value="paper" data-t="Paper log entries"></option><option value="ho" data-t="Hand-out checks"></option>
         <option value="unpaid" data-t="Not paid"></option><option value="fees" data-t="Fees & merch"></option><option value="stock" data-t="Refills, moves, counts, hand-overs"></option></select></label>
     </div>
     <div class="sum" id="lSum"></div>
@@ -456,7 +456,7 @@ function levelSheet(cal){
 /* ---- log & payments ---- */
 let LOG_BOX=null;
 async function loadLog(){
-  const m=$("lMonth").value||today().slice(0,7);
+  const m=$("lMonth").value||today().slice(0,7);HOLOG=null;        // hand-out checks are fetched again too
   LOG=await api("GET",`c/${SLUG}/log?month=${m}`+(LOG_BOX?`&box=${LOG_BOX}`:""));
   const months=[...new Set([today().slice(0,7)].concat(LOG.months))].sort().reverse();
   const bx=S.boxes.slice().sort((x,y)=>(x.archived-y.archived)||x.name.localeCompare(y.name));
@@ -464,8 +464,30 @@ async function loadLog(){
   $("lMonth").innerHTML=months.map(x=>`<option value="${x}" ${x===LOG.month?"selected":""}>${+x.slice(5)}/${x.slice(0,4)}</option>`).join("");
   renderLog();
 }
+/* Hand-out checks: officers' hand-outs of the month next to what the shooters logged themselves */
+let HOLOG=null;
+async function loadHoLog(){const m=LOG.month,key=m+"|"+(LOG_BOX||"");
+  if(HOLOG&&HOLOG.key===key)return renderHoLog();
+  try{const j=await api("GET",`c/${SLUG}/handouts?month=${m}`+(LOG_BOX?`&box=${LOG_BOX}`:""));HOLOG={key,list:j.handouts}}
+  catch(e){toast(e.message);return}
+  if($("lKind").value==="ho")renderHoLog()}
+function renderHoLog(){
+  const q=$("lFind").value.trim().toLowerCase(),list=HOLOG.list.filter(h=>!q||h.name.toLowerCase().includes(q));
+  const seen=new Set();let used=0,logged=0,missing=0;
+  list.forEach(h=>{const c=h.check,k=h.date+"|"+h.box_id+"|"+h.name.toLowerCase();
+    if(!c||seen.has(k))return;seen.add(k);used+=c.used;logged+=Math.min(c.logged,c.used);missing+=Math.max(0,c.used-c.logged)});
+  $("lSum").innerHTML=`<div><b>${fmt(used)}</b><small>${T("used (hand-outs)")}</small></div><div><b>${fmt(logged)}</b><small>${T("logged by the shooters")}</small></div>
+    <div><b style="${missing?"color:var(--accent)":""}">${fmt(missing)}</b><small>${T("not logged")}</small></div>`;
+  $("log").innerHTML=list.length?list.map(h=>{const u=h.qty_out-(h.back_qty||0),c=h.check||{used:0,logged:0};
+    const st=!h.back_at?`<span class="tag">${T("out now")}</span>`:c.open?"":c.logged===c.used?(u?`<span class="tag">✓ ${T("logged {n}",{n:c.logged})}</span>`:"")
+      :!c.logged?`<span class="tag warn">${T("not logged yet")}</span>`:`<span class="tag warn">${T("logged {n} of {u}",{n:c.logged,u:c.used})}</span>`;
+    return`<div class="row"><div class="what"><b>${esc(h.name)}</b> · ${h.back_at?(u?T("used {u} of {q}",{u,q:h.qty_out}):T("all back")):T("{q} out",{q:h.qty_out})} × ${esc(h.calibre)}${h.iname?" "+esc(h.iname):""}${st}
+      <br><small>${fiDate(h.date)} · ${esc(h.box)}${h.out_by?" · "+esc(h.out_by):""}</small></div><div class="r"><div class="num">${h.back_at?fmt(u):""}</div></div></div>`}).join("")
+    :`<p class="hint">${T("No hand-outs this month.")}</p>`;
+}
 function renderLog(){
   const f=$("lKind").value,q=$("lFind").value.trim().toLowerCase();
+  if(f==="ho")return HOLOG&&HOLOG.key===LOG.month+"|"+(LOG_BOX||"")?renderHoLog():loadHoLog();
   const groups=[];const by={};
   LOG.moves.forEach(r=>{if(!by[r.grp]){by[r.grp]={...r,rows:[]};groups.push(by[r.grp])}by[r.grp].rows.push(r)});
   const amt=g=>g.rows.reduce((a,r)=>a+(g.kind==="sale"?(r.amount!=null?r.amount:r.qty*(r.price||0)):-r.qty*(r.price||0)),0);

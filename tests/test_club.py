@@ -586,3 +586,8 @@ def test_handouts(setup):
     # not for box holders or shooters
     h = _login(app, "chold", "chold-password-1")
     assert h.get(U).status_code == 403
+    # the admin page's month view (and one box)
+    m = a.get(U + "?month=" + _today()[:7]).json["handouts"]
+    assert {x["name"] for x in m} == {"Liisa L", "Pekka P"}
+    assert a.get(U + "?month=" + _today()[:7] + f"&box={ids['9 mm B']}").json["handouts"] == []
+    assert a.get(U + "?month=2026-13x").status_code == 400

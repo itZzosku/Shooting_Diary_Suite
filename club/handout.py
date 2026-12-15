@@ -91,6 +91,16 @@ def api_handouts(slug):
     day = request.args.get("date") or _today()
     if not DATE_RE.match(day):
         day = _today()
+    month = request.args.get("month") or ""
+    if month:                                   # the admin page's log: every hand-out of a month (?box= one box)
+        if not (len(month) == 7 and DATE_RE.match(month + "-01")):
+            return _err("bad_month")
+        box = request.args.get("box", type=int)
+        rows = conn.execute("SELECT h.*, b.name AS box, i.calibre, i.name AS iname FROM handouts h "
+                            "JOIN boxes b ON b.id=h.box_id JOIN items i ON i.id=h.item_id WHERE h.club_id=? AND "
+                            "h.cancelled_at IS NULL AND h.date LIKE ? AND (? IS NULL OR h.box_id=?) "
+                            "ORDER BY h.date DESC, h.out_at DESC", (club["id"], month + "-%", box, box)).fetchall()
+        return jsonify(handouts=_out(conn, rows), month=month)
     rows = conn.execute("SELECT h.*, b.name AS box, i.calibre, i.name AS iname FROM handouts h "
                         "JOIN boxes b ON b.id=h.box_id JOIN items i ON i.id=h.item_id WHERE h.club_id=? AND "
                         "h.cancelled_at IS NULL AND (h.back_at IS NULL OR h.date=?) ORDER BY h.out_at DESC",

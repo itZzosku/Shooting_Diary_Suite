@@ -39,7 +39,9 @@ const ADMIN_EN={
 };
 const ADMIN_FI={
   "Shooters' entries – no paper log":"Ampujien kirjaukset – ilman paperilistaa","Paper log entries":"Paperilistan kirjaukset",
-  "All boxes":"Kaikki laatikot","hand-out":"jaettu","Hand-outs":"Jaetut patruunat","Hand-outs (officer page)":"Jaetut patruunat (toimitsijasivu)",
+  "All boxes":"Kaikki laatikot","hand-out":"jaettu","Hand-out checks":"Jaettujen tarkistus","used (hand-outs)":"käytetty (jaetut)","logged by the shooters":"ampujien kirjaamat",
+  "not logged":"kirjaamatta","out now":"annettuna","logged {n}":"kirjattu {n}","not logged yet":"ei vielä kirjattu","logged {n} of {u}":"kirjattu {n}/{u}",
+  "used {u} of {q}":"käytetty {u}/{q}","all back":"kaikki palautettu","{q} out":"{q} annettu","No hand-outs this month.":"Ei jaettuja patruunoita tässä kuussa.","Hand-outs":"Jaetut patruunat","Hand-outs (officer page)":"Jaetut patruunat (toimitsijasivu)",
   "+ Paper log":"+ Paperilista","Enter from a paper log":"Kirjaa paperilistalta","+ Row":"+ Rivi","Remove row":"Poista rivi",
   "Price € / round":"Hinta € / patruuna","current price":"nykyinen hinta","paper":"paperi",
   "{n} entries · {r} rounds · {e}":"{n} kirjausta · {r} patruunaa · {e}","{n} entries saved":"{n} kirjausta tallennettu",
