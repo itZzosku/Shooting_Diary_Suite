@@ -160,11 +160,11 @@ function loans(c){const out=new Set(),t=String(c.category||"");
 async function loadMatches(){
   let r;try{r=await api("GET",`c/${SLUG}/ro`)}catch(e){$("msg").textContent=e.message;$("msg").hidden=false;return}
   $("clubName").textContent=r.club.name;
-  if(!r.matches.length){$("msg").textContent=T("No matches yet – an admin adds them on the admin page (Matches).");$("msg").hidden=false;return}
+  if(!r.matches.length){$("msg").textContent=T("No matches yet – an admin adds them on the admin page (Matches).");if(MODE==="match")$("msg").hidden=false;else $("msg").dataset.was="";return}
   const fromLink=+new URLSearchParams(location.search).get("m"),want=r.matches.some(m=>m.id===fromLink)?fromLink:lsGet("ammo:romatch");   // ?m= from the admin's link wins
   $("match").innerHTML=r.matches.map(m=>`<option value="${m.id}">${esc(m.name)} · ${m.date.split("-").reverse().map(Number).join(".")}</option>`).join("");
   $("match").value=r.matches.some(m=>m.id===want)?want:r.matches[0].id;
-  $("matchRow").hidden=r.matches.length<2;
+  if(MODE==="match")$("matchRow").hidden=r.matches.length<2;else $("matchRow").dataset.was=r.matches.length<2?"1":"";
   await loadMatch();
 }
 async function loadMatch(quiet){
@@ -176,7 +176,7 @@ async function loadMatch(quiet){
   COUNTS={};BY={};M.counts.forEach(c=>{COUNTS[key(c.competitor_id,c.stage,c.item_id)]=c.qty;BY[key(c.competitor_id,c.stage,c.item_id)]=c.by});
   queue().filter(q=>q.mid===M.match.id).forEach(q=>COUNTS[key(q.comp,q.stage,q.item)]=q.qty);    // not sent yet
   if(!quiet){const st=lsGet("ammo:rostage:"+M.match.id);STAGE=st&&st<=M.match.stages?st:1}
-  $("main").hidden=false;render();
+  if(MODE==="match")$("main").hidden=false;else $("main").dataset.was="";render();
 }
 $("match").addEventListener("change",loadMatch);
 function note(s){$("note").textContent=s;$("note").hidden=!s}
@@ -238,7 +238,7 @@ async function flush(){
 }
 window.addEventListener("online",flush);setInterval(flush,20000);
 // Other officers' entries: reload now and then, when nothing waits to be sent and no number is being typed
-setInterval(()=>{if(M&&!queue().length&&document.visibilityState==="visible"&&!(document.activeElement&&document.activeElement.type==="number"))loadMatch(true)},45000);
+setInterval(()=>{if(M&&MODE==="match"&&!queue().length&&document.visibilityState==="visible"&&!(document.activeElement&&document.activeElement.type==="number"))loadMatch(true)},45000);
 /* ---- hand-outs: ammo out before a stage, the rest back after; the difference goes to the log ---- */
 const VIEW=new URLSearchParams(location.search).get("view");      // ?view=ho: the admin page's Hand-outs link
 let HO_DAY=null,HO=null,MODE=VIEW==="ho"||(!VIEW&&lsGet("ammo:romode")==="ho")?"ho":"match",MATCHES_LOADED=false;
