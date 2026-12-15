@@ -140,9 +140,10 @@ def init_db():
         conn.execute("ALTER TABLE boxes ADD COLUMN cals TEXT NOT NULL DEFAULT '[]'")    # more calibres in the same box
     if "lows" not in {r[1] for r in conn.execute("PRAGMA table_info(boxes)")}:
         conn.execute("ALTER TABLE boxes ADD COLUMN lows TEXT NOT NULL DEFAULT '{}'")    # refill level per calibre
-    from . import shop, match
+    from . import shop, match, handout
     shop.init_db(conn)                        # fees and merch
     match.init_db(conn)                       # matches: competitors and officers' counts
+    handout.init_db(conn)                     # officers' hand-outs: ammo out before a stage, rest back after
     conn.commit()
     conn.close()
 
@@ -1070,8 +1071,8 @@ def api_paper(slug):
 
 @cbp.get("/api/c/<slug>/names")
 def api_names(slug):
-    """Shooters' names already in the log (newest first) – suggestions when typing in a paper log."""
-    club, _u, _r = _club_for(slug)
+    """Shooters' names already in the log (newest first) – suggestions when typing in a paper log or a hand-out."""
+    club, _u, _r = _club_for(slug, need="officer")
     names = [r["name"] for r in cdb().execute(
         "SELECT name, MAX(date) AS d FROM moves WHERE club_id=? AND kind='use' AND name<>'' AND voided_at IS NULL "
         "GROUP BY name COLLATE NOCASE ORDER BY d DESC LIMIT 500", (club["id"],))]
@@ -1164,3 +1165,5 @@ from . import shop  # noqa: E402,F401
 from . import export  # noqa: E402,F401
 # Matches: competitors from SSI, range / stat officers' counts per stage, reconciliation
 from . import match  # noqa: E402,F401
+# Hand-outs: an officer hands ammo out and takes the rest back; the difference goes to the log
+from . import handout  # noqa: E402,F401

@@ -57,6 +57,7 @@
 .prow:first-child{border-top:0}.prow input,.prow select{min-width:0}.prow .it{grid-column:1/-1}
 .prow .x{background:none;border:0;color:var(--muted);font-size:1.1rem;padding:4px 6px;min-height:0}
 @media (max-width:560px){.prow{grid-template-columns:minmax(0,1fr) 5.2em auto auto}.prow [data-k=date]{grid-column:1/-1}}
+.btnlink{display:inline-flex;align-items:center;padding:10px 16px;border:1px solid var(--line);border-radius:999px;color:var(--fg);text-decoration:none;font-size:.95rem}.btnlink[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -103,7 +104,7 @@
     <label class="check"><input type="checkbox" id="lHideVoid"> <span data-t="Hide voided"></span></label>
     <div class="rows" id="log"></div>
     <p class="hint" id="logHint"></p>
-    <div id="exportRow" style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="ghost" id="exportBtn" data-t="Export for the treasurer…"></button><button type="button" class="ghost" id="paperBtn" data-t="+ Paper log"></button></div>
+    <div id="exportRow" style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="ghost" id="exportBtn" data-t="Export for the treasurer…"></button><button type="button" class="ghost" id="paperBtn" data-t="+ Paper log"></button><a class="ghost btnlink" id="roLink" data-t="Hand-outs (officer page)"></a></div>
   </section>
 
   <!-- Season fees (admins): who has paid this year – for the match desk -->
@@ -229,7 +230,7 @@ async function load(){
 function renderHead(){
   document.title=S.club.name+" · "+T("Club ammo");$("clubName").textContent=S.club.name;
   $("roleTxt").textContent=" · "+T(isAdmin()?"admin":"box holder");
-  $("setupTab").hidden=!isAdmin();$("paperBtn").hidden=!isAdmin();$("matchTab").hidden=!isAdmin();$("feesTab").hidden=!isAdmin();
+  $("setupTab").hidden=!isAdmin();$("paperBtn").hidden=!isAdmin();$("roLink").hidden=!isAdmin();$("roLink").href="/ammo/"+SLUG+"/ro";$("matchTab").hidden=!isAdmin();$("feesTab").hidden=!isAdmin();
 }
 
 /* ---- warnings ---- */
@@ -483,7 +484,7 @@ function renderLog(){
   $("log").innerHTML=list.length?list.map(g=>{
     const vd=!!g.voided_at,r0=g.rows[0];let what,right;
     if(g.kind==="use"){const n=g.rows.reduce((a,r)=>a-r.qty,0);
-      what=`<b>${esc(g.name||T("Shooter"))}</b> · ${fmt(n)} × ${esc(g.rows.map(r=>r.iname||r.ical).join(", "))}${g.paid?"":unpaidTag}${g.note==="paper log"?`<span class="tag">${T("paper")}</span>`:""}
+      what=`<b>${esc(g.name||T("Shooter"))}</b> · ${fmt(n)} × ${esc(g.rows.map(r=>r.iname||r.ical).join(", "))}${g.paid?"":unpaidTag}${g.note==="paper log"?`<span class="tag">${T("paper")}</span>`:g.note==="hand-out"?`<span class="tag">${T("hand-out")}</span>`:""}
         <br><small>${fiDate(g.date)} · ${esc(g.bname)} · ${T("ref")} <b class="num">${esc(g.ref)}</b></small>`;right=eur(amt(g))}
     else if(g.kind==="move"){const out=g.rows.find(r=>r.qty<0),inn=g.rows.find(r=>r.qty>0);
       what=`${T("Move")} ${fmt(inn.qty)} ${esc(inn.iname||inn.ical)} · ${esc(out.bname)} → ${esc(inn.bname)}<br><small>${meta(g)}</small>`;right=""}
