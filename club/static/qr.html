@@ -36,6 +36,12 @@
 .s2 .stk{flex-direction:row;gap:8mm;text-align:left}.s2 .stk .col{display:flex;flex-direction:column;gap:3mm;flex:1;min-width:0;height:100%;justify-content:space-between}
 .s4 .club{font-size:5.6mm}.s4 .box{font-size:9mm}.s4 .cal{font-size:3.6mm}.s4 svg{width:52mm;height:52mm}.s4 ol{font-size:2.9mm}.s4 .price{font-size:3.2mm}.s4 .url{font-size:2mm}
 .s4 .stk{padding:5mm}
+/* custom size (e.g. inside a box lid): one sticker per page at exactly W × H mm, the type scaled to the width */
+.page.sc{display:flex;justify-content:center;align-items:flex-start}
+.sc .stk{width:var(--w);height:var(--h);flex:none;box-sizing:border-box;padding:calc(7mm*var(--k))}
+.sc .club{font-size:calc(13mm*var(--k))}.sc .box{font-size:calc(20mm*var(--k))}.sc .cal{font-size:calc(7mm*var(--k))}
+.sc svg{width:var(--qr);height:var(--qr)}.sc ol{font-size:calc(5.6mm*var(--k))}.sc .price{font-size:calc(4.8mm*var(--k))}.sc .url{font-size:calc(3.2mm*var(--k))}
+.csize{display:flex;gap:10px;flex-wrap:wrap;align-items:end}.csize label{width:110px}
 @media print{
   @page{size:A4 portrait;margin:0}
   html,body{background:#fff!important;padding:0!important;margin:0}
@@ -55,7 +61,12 @@
   <div class="ctl card">
     <div><div class="kicker" style="margin-bottom:6px" data-u="Stickers"></div><div class="boxes" id="boxes"></div></div>
     <div><div class="kicker" style="margin-bottom:6px" data-u="Size"></div><div class="seg" id="size">
-      <button type="button" data-v="1" data-u="1 per A4"></button><button type="button" data-v="2" data-u="2 per A4"></button><button type="button" data-v="4" data-u="4 per A4"></button></div></div>
+      <button type="button" data-v="1" data-u="1 per A4"></button><button type="button" data-v="2" data-u="2 per A4"></button><button type="button" data-v="4" data-u="4 per A4"></button><button type="button" data-v="c" data-u="Custom size"></button></div>
+      <div class="csize" id="csize" hidden style="margin-top:10px">
+        <label class="f"><span data-u="Space, width mm"></span><input type="text" inputmode="decimal" id="cW"></label>
+        <label class="f"><span data-u="height mm"></span><input type="text" inputmode="decimal" id="cH"></label>
+        <label class="f"><span data-u="margin mm"></span><input type="text" inputmode="decimal" id="cM"></label>
+        <p class="hint" style="margin:0;flex-basis:100%" id="cOut"></p></div></div>
     <div><div class="kicker" style="margin-bottom:6px" data-u="Sticker language"></div><div class="seg" id="lang">
       <button type="button" data-v="fi">Suomi</button><button type="button" data-v="sv">Svenska</button><button type="button" data-v="en">English</button></div></div>
     <label class="check"><input type="checkbox" id="prices" checked> <span data-u="Show prices"></span></label>
@@ -73,13 +84,15 @@ const SLUG=location.pathname.split("/")[2];
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const ls={get(k,d){try{const v=localStorage.getItem(k);return v===null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 // Page controls follow the admin pages' language (FI / EN); the stickers have their own (FI / SV / EN)
-const UI_FI={"QR stickers":"QR-tarrat","Back":"Takaisin","Stickers":"Tarrat","Size":"Koko","1 per A4":"1 / A4","2 per A4":"2 / A4","4 per A4":"4 / A4",
+const UI_FI={"QR stickers":"QR-tarrat","Back":"Takaisin","Stickers":"Tarrat","Size":"Koko","1 per A4":"1 / A4","2 per A4":"2 / A4","4 per A4":"4 / A4","Custom size":"Oma koko","Space, width mm":"Tila, leveys mm","height mm":"korkeus mm","margin mm":"reunus mm",
+  "Sticker {w} × {h} mm: {m} mm margin on every side for the contact plastic.":"Tarra {w} × {h} mm: {m} mm reunus joka puolella kontaktimuovia varten.",
+  "Too big for A4 (max {w} × {h} mm).":"Liian suuri A4:lle (enintään {w} × {h} mm).",
   "Sticker language":"Tarran kieli","Show prices":"Näytä hinnat","Print / save as PDF":"Tulosta / tallenna PDF:ksi",
   printHint:"Tulosta 100 %:n koossa (ei \"sovita sivulle\"). Skannaa yksi tarra puhelimella ennen kuin teippaat sen. Laatikon Uusi linkki lakkauttaa vanhan tarran – tulosta silloin uusi.",
   "Payments page":"Maksusivu","fees & merch":"maksut ja tuotteet","No boxes yet.":"Ei vielä laatikoita.","Pick at least one sticker.":"Valitse vähintään yksi tarra."};
 const UI_EN={printHint:"Print at 100 % (no \"fit to page\"). Scan one sticker with a phone before taping it on. A box's New link makes its old sticker stop working – print a new one then."};
 const UL=ls.get("ammo:adminlang",(navigator.language||"").toLowerCase().startsWith("fi")?"fi":"en");
-const U=s=>(UL==="fi"&&UI_FI[s])||UI_EN[s]||s;
+const U=(s,v)=>{let r=(UL==="fi"&&UI_FI[s])||UI_EN[s]||s;if(v)for(const k in v)r=r.split("{"+k+"}").join(v[k]);return r};
 document.querySelectorAll("[data-u]").forEach(el=>el.textContent=U(el.dataset.u));
 const T={
   sv:{payTitle:"Avgifter",paySteps:["Skanna QR-koden med telefonens kamera.","Skriv ditt namn, välj vad du betalar och tryck <b>Spara</b>.",
@@ -95,7 +108,11 @@ const T={
     title:"Club ammo",steps:["Scan the QR code with your phone's camera.","Write your name and the rounds you shot, tap <b>Save</b>.",
       "Pay with MobilePay: the page shows the amount and the message <b>{msg}</b>."],msgRef:"+ code",ref:"code",perRound:"€ / round",qty:"for"}};
 let S=null;
-const opt={size:ls.get("qr:size","2"),lang:ls.get("qr:lang","fi"),prices:ls.get("qr:prices",true),sel:null};
+const opt={size:ls.get("qr:size","2"),lang:ls.get("qr:lang","fi"),prices:ls.get("qr:prices",true),sel:null,
+  custom:ls.get("qr:custom",{w:136,h:250,m:10})};            // the space to fill (e.g. inside a box lid) and the margin left around the sticker
+const A4MAX={w:190,h:277};                                  // A4 less the 10 mm print margin
+function customDims(){const c=opt.custom,w=Math.max(30,(+c.w||0)-2*(+c.m||0)),h=Math.max(30,(+c.h||0)-2*(+c.m||0));
+  return{w,h,fits:w<=A4MAX.w&&h<=A4MAX.h}}
 
 function qrSvg(text){
   const q=qrcode(0,"M");q.addData(text,"Byte");q.make();
@@ -131,9 +148,15 @@ function render(){
   document.querySelectorAll("#lang button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===opt.lang));
   $("prices").checked=opt.prices;
   document.documentElement.lang=opt.lang;
-  const stk=S.boxes.filter(b=>opt.sel.has(b.id)).map(sticker).concat(opt.sel.has("pay")?[paySticker()]:[]),per=+opt.size,pages=[];
+  const cus=opt.size==="c";$("csize").hidden=!cus;
+  let style="",cls="s"+opt.size;
+  if(cus){const d=customDims(),wc=Math.min(d.w,A4MAX.w),hc=Math.min(d.h,A4MAX.h),k=Math.min(wc/125,hc/190),qr=Math.min(wc-14*k,hc*0.46);
+    style=`--w:${wc}mm;--h:${hc}mm;--k:${k.toFixed(3)};--qr:${qr.toFixed(1)}mm`;cls="sc";
+    $("cOut").textContent=d.fits?U("Sticker {w} × {h} mm: {m} mm margin on every side for the contact plastic.",{w:+d.w.toFixed(1),h:+d.h.toFixed(1),m:+opt.custom.m||0})
+      :U("Too big for A4 (max {w} × {h} mm).",A4MAX)}
+  const stk=S.boxes.filter(b=>opt.sel.has(b.id)).map(sticker).concat(opt.sel.has("pay")?[paySticker()]:[]),per=cus?1:+opt.size,pages=[];
   for(let i=0;i<stk.length;i+=per)pages.push(stk.slice(i,i+per));
-  $("sheet").innerHTML=pages.length?pages.map(p=>`<div class="page s${per}">${p.join("")}</div>`).join("")
+  $("sheet").innerHTML=pages.length?pages.map(p=>`<div class="page ${cls}" style="${style}">${p.join("")}</div>`).join("")
     :`<div class="card hint" style="max-width:640px;margin:0 auto">${U("Pick at least one sticker.")}</div>`;
   fit();
 }
@@ -142,6 +165,8 @@ function fit(){const w=$("sheet").clientWidth-24;document.querySelectorAll(".pag
   p.style.transform=k<1?`scale(${k})`:"";p.style.marginBottom=k<1?`${-(1-k)*p.offsetHeight+12}px`:""})}
 window.addEventListener("resize",fit);
 $("size").addEventListener("click",e=>{const b=e.target.closest("[data-v]");if(b){opt.size=b.dataset.v;ls.set("qr:size",opt.size);render()}});
+for(const [id,k] of [["cW","w"],["cH","h"],["cM","m"]]){$(id).value=opt.custom[k];
+  $(id).addEventListener("input",()=>{const v=parseFloat($(id).value.replace(",","."));if(isFinite(v)&&v>=0){opt.custom[k]=v;ls.set("qr:custom",opt.custom);render()}})}
 $("lang").addEventListener("click",e=>{const b=e.target.closest("[data-v]");if(b){opt.lang=b.dataset.v;ls.set("qr:lang",opt.lang);render()}});
 $("prices").addEventListener("change",()=>{opt.prices=$("prices").checked;ls.set("qr:prices",opt.prices);render()});
 $("boxes").addEventListener("change",e=>{const id=e.target.value==="pay"?"pay":+e.target.value;e.target.checked?opt.sel.add(id):opt.sel.delete(id);render()});
