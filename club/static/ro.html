@@ -262,6 +262,22 @@ async function loadHo(){
   fillItems();renderHo();
   if(!loadHo.names){loadHo.names=1;api("GET",`c/${SLUG}/names`).then(j=>{$("hoNames").innerHTML=j.names.map(n=>`<option value="${esc(n)}">`).join("")}).catch(()=>{})}
 }
+/* Shared between phones: the lists refresh every 30 s (and when the page comes back to the screen); numbers
+   typed into an open hand-out and the field being typed in are kept */
+async function refreshHo(){
+  if(MODE!=="ho"||document.hidden||!HO||refreshHo.busy)return;refreshHo.busy=true;
+  try{const j=await api("GET",`c/${SLUG}/handouts`+(HO_DAY?"?date="+HO_DAY:""));
+    const typed={},act=document.activeElement,actK=act&&act.closest&&act.closest("[data-h]")?[act.closest("[data-h]").dataset.h,act.dataset.k]:null;
+    document.querySelectorAll("#hoOpen [data-h]").forEach(c=>{const b=c.querySelector('[data-k="back"]'),u=c.querySelector('[data-k="used"]');
+      if(b&&(b.value!==""||u.value!==""))typed[c.dataset.h]=[b.value,u.value]});
+    HO.handouts=j.handouts;HO.days=j.days;HO.today=j.today;renderHo();
+    for(const id in typed){const c=document.querySelector(`#hoOpen [data-h="${id}"]`);if(!c)continue;
+      c.querySelector('[data-k="back"]').value=typed[id][0];c.querySelector('[data-k="used"]').value=typed[id][1]}
+    if(actK){const el=document.querySelector(`#hoOpen [data-h="${actK[0]}"] [data-k="${actK[1]}"]`);if(el)el.focus()}
+  }catch(e){/* offline for a moment: try again next time */}finally{refreshHo.busy=false}
+}
+setInterval(refreshHo,30000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshHo()});
 function fillItems(){const b=HO.boxes.find(x=>x.id===+$("hoBox").value),its=b?b.items:[],keep=lsGet("ammo:hoitem");
   $("hoItem").innerHTML=its.map(i=>`<option value="${i.id}">${esc(i.calibre)}${i.name?" "+esc(i.name):""} · ${eur(i.price)}</option>`).join("");
   if(its.some(i=>i.id===keep))$("hoItem").value=keep;$("hoItemL").hidden=its.length<2;
